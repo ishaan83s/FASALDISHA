@@ -17,7 +17,7 @@ import {
 
 interface DecisionHeroCardProps {
   decision: DecisionOutput;
-  forecast: ForecastOutput;
+  forecast?: ForecastOutput | null;
   topMandi?: CandidateMandi;
   commodityName: string;
 }
@@ -34,6 +34,15 @@ export const DecisionHeroCard: React.FC<DecisionHeroCardProps> = ({
   const targetMandiName = decision.recommendedMandi?.mandiName || topMandi?.mandi.mandiName || '';
 
   const getCardTheme = () => {
+    if (rec === 'UNAVAILABLE') {
+      return {
+        bg: 'from-slate-800 via-slate-900 to-stone-950',
+        badgeColor: 'bg-amber-500/20 text-amber-200 border-amber-400/40',
+        actionTag: t('decisionHero.unavailableTag'),
+        actionTitle: getLocalizedDecisionTitle(rec, targetMandiName, commodityName, isRiskOverride),
+        icon: <AlertTriangle className="w-8 h-8 text-amber-400" />,
+      };
+    }
     if (isRiskOverride || rec === 'SELL_EARLY_DUE_TO_RISK') {
       return {
         bg: 'from-amber-900/90 via-slate-900 to-rose-950/90',
@@ -112,7 +121,9 @@ export const DecisionHeroCard: React.FC<DecisionHeroCardProps> = ({
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1.5 max-w-2xl">
             <span className="text-xs uppercase font-bold text-emerald-400 tracking-wider">
-              {t('decisionHero.bestDecisionEyebrow')}
+              {rec === 'UNAVAILABLE'
+                ? t('decisionHero.unavailableEyebrow')
+                : t('decisionHero.bestDecisionEyebrow')}
             </span>
             <h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-white font-heading">
               {theme.actionTitle}
@@ -127,8 +138,8 @@ export const DecisionHeroCard: React.FC<DecisionHeroCardProps> = ({
           </div>
         </div>
 
-        {/* Level 2: Money & Profit Section (As indicated in Wireframe) */}
-        {topMandi && (
+        {/* Level 2: Money & Profit Section (Only when priced live/demo candidate + forecast exist) */}
+        {topMandi && forecast && rec !== 'UNAVAILABLE' && (
           <div className="pt-2 border-t border-white/10">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {/* Primary Net Return Box */}

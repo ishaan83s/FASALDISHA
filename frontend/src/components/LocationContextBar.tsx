@@ -82,10 +82,12 @@ export const LocationContextBar: React.FC<LocationContextBarProps> = ({
         </span>
 
         {/* Best Day Pill */}
-        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 font-bold">
-          <CalendarCheck className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-          <span>{t('contextBar.bestDayPill', { day: forecast.peakDay })}</span>
-        </span>
+        {forecast && (
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 font-bold">
+            <CalendarCheck className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+            <span>{t('contextBar.bestDayPill', { day: forecast.peakDay })}</span>
+          </span>
+        )}
       </div>
     </div>
   );

@@ -68,6 +68,7 @@ class RankingService:
                 "buyer_signal": buyer_sig,
                 "weather_impact": weather_sig,
                 "data_quality_score": 90.0,
+                "price_classification": item.get("price_classification", "SEEDED"),
             })
 
         # Step 2: Normalize risk-adjusted returns across the candidate set
@@ -142,7 +143,7 @@ class RankingService:
                     ),
                     ranking_score=p["ranking_score"],
                     data_classification={
-                        "price": "SEEDED",
+                        "price": p["price_classification"],
                         "forecast": p["forecast"].model_type.value,
                         "buyers": "SYNTHETIC",
                         "weather": p["weather_impact"].classification.value,

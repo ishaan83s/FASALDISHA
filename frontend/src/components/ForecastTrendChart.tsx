@@ -9,7 +9,7 @@ import { useLanguage } from '../i18n';
 import { TrendingUp, Sparkles, CheckCircle2 } from 'lucide-react';
 
 interface ForecastTrendChartProps {
-  forecast: ForecastOutput;
+  forecast?: ForecastOutput | null;
   commodityName: string;
 }
 
@@ -18,6 +18,23 @@ export const ForecastTrendChart: React.FC<ForecastTrendChartProps> = ({
   commodityName,
 }) => {
   const { t, translateCrop } = useLanguage();
+
+  if (!forecast) {
+    return (
+      <div className="bg-white dark:bg-[#151c24] border border-earth-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-sm space-y-1.5">
+        <div className="flex items-center gap-2">
+          <TrendingUp className="w-5 h-5 text-slate-400" />
+          <h2 className="text-base font-bold text-slate-800 dark:text-slate-100 font-heading">
+            {t('forecast.unavailableTitle')}
+          </h2>
+        </div>
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          {t('forecast.unavailableDesc')}
+        </p>
+      </div>
+    );
+  }
+
   const dailyPoints = forecast.dailyForecast || [];
   const maxPrice = Math.max(
     forecast.currentPrice,

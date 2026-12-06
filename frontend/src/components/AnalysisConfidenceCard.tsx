@@ -10,7 +10,7 @@ import { ShieldCheck, TrendingUp, Store, CloudSun, CheckCircle2 } from 'lucide-r
 interface AnalysisConfidenceCardProps {
   decision: DecisionOutput;
   riskSummary: RiskSummary;
-  forecast: ForecastOutput;
+  forecast?: ForecastOutput | null;
   search: SearchMetadata;
 }
 
@@ -73,7 +73,9 @@ export const AnalysisConfidenceCard: React.FC<AnalysisConfidenceCardProps> = ({
             <div>
               <span className="font-bold text-slate-800 dark:text-slate-200 block text-[11px]">{t('confidence.priceForecastSignal')}</span>
               <span className="text-[10px] text-slate-400" title="Forecast confidence is a model reliability heuristic for this forecast horizon.">
-                {t('confidence.modelReliabilitySub', { percent: Math.round(forecast.forecastConfidence * 100) })}
+                {forecast
+                  ? t('confidence.modelReliabilitySub', { percent: Math.round(forecast.forecastConfidence * 100) })
+                  : t('livePrices.freshUnavailable')}
               </span>
             </div>
           </div>

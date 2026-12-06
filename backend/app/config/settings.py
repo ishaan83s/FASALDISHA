@@ -36,6 +36,17 @@ class Settings(BaseSettings):
     PEAK_ALERT_THRESHOLD: float = 0.05
     SEEDED_RISK_OVERRIDE_SCENARIO_ENABLED: bool = True
 
+    # AGMARKNET / data.gov.in Live Spot Price Configuration
+    DATA_GOV_API_KEY: str = ""
+    DATA_GOV_BASE_URL: str = "https://api.data.gov.in/resource"
+    DATA_GOV_RESOURCE_ID_AGMARKNET: str = "9ef84268-d588-465a-a308-a864a43d0070"
+    AGMARKNET_TIMEOUT_SECONDS: float = 15.0
+    AGMARKNET_MAX_RETRIES: int = 2
+    AGMARKNET_PAGE_LIMIT: int = 500
+    AGMARKNET_REFRESH_ON_STARTUP: bool = False
+    LIVE_PRICE_CURRENT_MAX_AGE_DAYS: int = 1
+    LIVE_PRICE_COMPARABLE_DATE_WINDOW_DAYS: int = 0
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

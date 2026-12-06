@@ -116,11 +116,17 @@ export const ReasoningPanel: React.FC<ReasoningPanelProps> = ({ result }) => {
                 <TrendingUp className="w-3.5 h-3.5" />
                 <span>4. ML Forecast Provenance & Peak Alert</span>
               </div>
-              <p className="text-gray-300 leading-relaxed text-[11px]">
-                Model: <strong>{result.forecast.modelType === 'LIVE' ? 'Live ML Inference' : 'Precomputed Series'}</strong> ({result.forecast.forecastScope}) • Basis: <strong>{result.forecast.historyClassification === 'SYNTHETIC' ? 'Synthetic Training Baseline' : result.forecast.historyClassification === 'SEEDED' ? 'Seeded Market Baseline' : 'Historical Baseline'}</strong> ({result.forecast.historyWindowDays}-day series).
-                <br />
-                Peak Price: <strong>₹{result.forecast.expectedPeakPrice.toLocaleString('en-IN')}</strong> on <strong>Day {result.forecast.peakDay}</strong> (Peak Alert: {result.forecast.peakAlert ? 'ACTIVE' : 'OFF'}).
-              </p>
+              {result.forecast ? (
+                <p className="text-gray-300 leading-relaxed text-[11px]">
+                  Model: <strong>{result.forecast.modelType === 'LIVE' ? 'Live ML Inference' : 'Precomputed Series'}</strong> ({result.forecast.forecastScope}) • Basis: <strong>{result.forecast.historyClassification === 'SYNTHETIC' ? 'Synthetic Training Baseline' : result.forecast.historyClassification === 'SEEDED' ? 'Seeded Market Baseline' : 'Historical Baseline'}</strong> ({result.forecast.historyWindowDays}-day series).
+                  <br />
+                  Peak Price: <strong>₹{result.forecast.expectedPeakPrice.toLocaleString('en-IN')}</strong> on <strong>Day {result.forecast.peakDay}</strong> (Peak Alert: {result.forecast.peakAlert ? 'ACTIVE' : 'OFF'}).
+                </p>
+              ) : (
+                <p className="text-gray-400 leading-relaxed text-[11px]">
+                  ML forecast withheld: verified live mandi quotes are required before generating Day 1–7 price projections.
+                </p>
+              )}
             </div>
           </div>
         </div>

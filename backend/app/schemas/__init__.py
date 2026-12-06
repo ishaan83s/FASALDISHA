@@ -41,6 +41,11 @@ from app.schemas.analysis import (
     RiskSummary,
     DataProvenance,
     DecisionOutput,
+    LiveQuoteFreshness,
+    LivePriceObservation,
+    ComparableQuoteGroup,
+    RefreshStatusSummary,
+    LivePriceComparison,
 )
 
 __all__ = [
@@ -77,4 +82,9 @@ __all__ = [
     "RiskSummary",
     "DataProvenance",
     "DecisionOutput",
+    "LiveQuoteFreshness",
+    "LivePriceObservation",
+    "ComparableQuoteGroup",
+    "RefreshStatusSummary",
+    "LivePriceComparison",
 ]

@@ -2,6 +2,7 @@
 FasalDisha Backend FastAPI Application Entry Point.
 SSOT Reference: 01_SYSTEM_ARCHITECTURE.md, 05_API_CONTRACT.md
 """
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, status
@@ -13,6 +14,11 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.config.settings import settings
 from app.db.session import init_db
 from app.db.seed.seed_data import seed_database
+from app.services.agmarknet_service import (
+    AgmarknetRefreshService,
+    SUPPORTED_PILOT_COMMODITIES,
+    redact_secrets,
+)
 from app.api.routes import (
     health_router,
     geography_router,
@@ -25,6 +31,45 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
 logger = logging.getLogger("fasaldisha.api")
+logger.setLevel(logging.INFO)
+
+
+async def _execute_startup_agmarknet_refresh() -> None:
+    """Run Pune Onion & Tomato AGMARKNET refresh in a worker thread without blocking app startup."""
+    try:
+        outcome = await asyncio.to_thread(
+            AgmarknetRefreshService.refresh_pune_spot_prices,
+            None,
+            SUPPORTED_PILOT_COMMODITIES,
+            None,
+        )
+        safe_summary = redact_secrets(outcome.summary)
+        if outcome.status == "SUCCESS":
+            logger.info(
+                "Startup AGMARKNET refresh completed: status=%s classification=%s "
+                "quotes_stored=%d quotes_skipped=%d summary=%s",
+                outcome.status,
+                outcome.result_classification,
+                outcome.quotes_stored,
+                outcome.quotes_skipped,
+                safe_summary,
+            )
+        else:
+            logger.warning(
+                "Startup AGMARKNET refresh finished without importing new quotes: "
+                "status=%s classification=%s summary=%s",
+                outcome.status,
+                outcome.result_classification,
+                safe_summary,
+            )
+    except asyncio.CancelledError:
+        logger.info("Startup AGMARKNET background refresh cancelled during shutdown.")
+        raise
+    except Exception as exc:
+        logger.warning(
+            "Startup AGMARKNET background refresh failed: %s",
+            redact_secrets(str(exc)),
+        )
 
 
 @asynccontextmanager
@@ -45,7 +90,23 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning("FasalDisha ML Subsystem startup check notice (%s: %s).", type(e).__name__, e)
 
-    yield
+    startup_refresh_task: asyncio.Task | None = None
+    if settings.AGMARKNET_REFRESH_ON_STARTUP:
+        logger.info(
+            "AGMARKNET_REFRESH_ON_STARTUP enabled: scheduling background Pune onion and tomato refresh."
+        )
+        startup_refresh_task = asyncio.create_task(_execute_startup_agmarknet_refresh())
+    app.state.startup_refresh_task = startup_refresh_task
+
+    try:
+        yield
+    finally:
+        if startup_refresh_task is not None and not startup_refresh_task.done():
+            startup_refresh_task.cancel()
+            try:
+                await startup_refresh_task
+            except asyncio.CancelledError:
+                pass
 
 
 app = FastAPI(

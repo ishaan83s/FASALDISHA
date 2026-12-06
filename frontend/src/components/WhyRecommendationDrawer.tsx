@@ -30,6 +30,9 @@ export const WhyRecommendationDrawer: React.FC<WhyRecommendationDrawerProps> = (
   const topMandi = nearbyMandis[0];
 
   const getTrainingBasisText = () => {
+    if (!forecast) {
+      return t('livePrices.freshUnavailable');
+    }
     let basis = t('audit.historicalBaseline');
     if (forecast.historyClassification === 'SYNTHETIC') basis = t('audit.syntheticBaseline');
     else if (forecast.historyClassification === 'SEEDED') basis = t('audit.seededBaseline');
@@ -175,28 +178,34 @@ export const WhyRecommendationDrawer: React.FC<WhyRecommendationDrawerProps> = (
               <p className="text-slate-600 dark:text-slate-400 leading-relaxed text-[11px]">
                 {t('audit.pillar4Desc')}
               </p>
-              <div className="p-2.5 bg-white dark:bg-slate-800/80 rounded-xl border border-earth-200/80 dark:border-slate-700/60 text-[11px] space-y-1">
-                <div className="flex justify-between">
-                  <span className="text-slate-500">{t('audit.modelEngineType')}</span>
-                  <strong className="text-slate-800 dark:text-slate-200 font-mono">
-                    {forecast.modelType === 'LIVE' ? 'Live ML Inference (XGBoost)' : 'Precomputed Series'}
-                  </strong>
+              {forecast ? (
+                <div className="p-2.5 bg-white dark:bg-slate-800/80 rounded-xl border border-earth-200/80 dark:border-slate-700/60 text-[11px] space-y-1">
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">{t('audit.modelEngineType')}</span>
+                    <strong className="text-slate-800 dark:text-slate-200 font-mono">
+                      {forecast.modelType === 'LIVE' ? 'Live ML Inference (XGBoost)' : 'Precomputed Series'}
+                    </strong>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">{t('audit.trainingDataBasis')}</span>
+                    <strong className="text-slate-800 dark:text-slate-200">
+                      {getTrainingBasisText()}
+                    </strong>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">{t('audit.dataSourceLabel')}</span>
+                    <span className="text-slate-600 dark:text-slate-300 text-[10px]">{forecast.historySourceLabel}</span>
+                  </div>
+                  <div className="flex justify-between pt-1 border-t border-slate-100 dark:border-slate-700">
+                    <span className="text-slate-500">{t('audit.forecastScope')}</span>
+                    <span className="font-mono text-purple-600 dark:text-purple-400 font-bold">{forecast.forecastScope}</span>
+                  </div>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">{t('audit.trainingDataBasis')}</span>
-                  <strong className="text-slate-800 dark:text-slate-200">
-                    {getTrainingBasisText()}
-                  </strong>
+              ) : (
+                <div className="p-2.5 bg-white dark:bg-slate-800/80 rounded-xl border border-earth-200/80 dark:border-slate-700/60 text-[11px] text-slate-500 dark:text-slate-400">
+                  {t('forecast.unavailableDesc')}
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">{t('audit.dataSourceLabel')}</span>
-                  <span className="text-slate-600 dark:text-slate-300 text-[10px]">{forecast.historySourceLabel}</span>
-                </div>
-                <div className="flex justify-between pt-1 border-t border-slate-100 dark:border-slate-700">
-                  <span className="text-slate-500">{t('audit.forecastScope')}</span>
-                  <span className="font-mono text-purple-600 dark:text-purple-400 font-bold">{forecast.forecastScope}</span>
-                </div>
-              </div>
+              )}
             </div>
           </div>
         </div>

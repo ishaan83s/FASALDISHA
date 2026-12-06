@@ -17,6 +17,7 @@ from app.db.seed.seed_data import seed_database
 from app.services.agmarknet_service import (
     AgmarknetRefreshService,
     SUPPORTED_PILOT_COMMODITIES,
+    install_httpx_log_redaction_filter,
     redact_secrets,
 )
 from app.api.routes import (
@@ -30,6 +31,7 @@ logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
+install_httpx_log_redaction_filter()
 logger = logging.getLogger("fasaldisha.api")
 logger.setLevel(logging.INFO)
 

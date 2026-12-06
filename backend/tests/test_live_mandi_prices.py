@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timezone
 import json
+import logging
 from pathlib import Path
 import shutil
 import sqlite3
@@ -32,7 +33,12 @@ from app.db.seed import seed_data as seed_data_module
 from app.main import app
 from app.services import agmarknet_service as ag_mod
 from app.services import market_data_service as md_mod
-from app.services.agmarknet_service import AgmarknetClient, AgmarknetRefreshService
+from app.services.agmarknet_service import (
+    AgmarknetClient,
+    AgmarknetRefreshService,
+    HttpxSecretRedactionFilter,
+    install_httpx_log_redaction_filter,
+)
 from app.services.market_data_service import MarketDataService
 
 
@@ -1163,6 +1169,115 @@ def test_refresh_cli_distinguishes_imported_zero_usable_failed_and_missing_key(
         assert preserved == 6
 
 
+class _LogRecordCapture(logging.Handler):
+    """Capture formatted log messages alongside raw LogRecord objects for secret inspection."""
+
+    def __init__(self) -> None:
+        super().__init__(level=logging.INFO)
+        self.records: List[logging.LogRecord] = []
+        self.messages: List[str] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.records.append(record)
+        self.messages.append(self.format(record))
+
+    def clear(self) -> None:
+        self.records.clear()
+        self.messages.clear()
+
+
+def test_httpx_info_logging_redacts_api_key_while_request_carries_it_and_preserves_unrelated_logs(
+    monkeypatch,
+):
+    """
+    Verify HTTPX INFO request logs redact `api-key` values at the `httpx` logger source:
+    - Outgoing AGMARKNET requests sent via `AgmarknetClient` still carry the real `api-key` param.
+    - `httpx` INFO logs (both directly and propagated to root) emit `api-key=REDACTED` and never
+      contain the dummy key in formatted text or `record.args`.
+    - Unrelated HTTPX requests without `api-key` continue logging normally at INFO.
+    """
+    httpx_logger = logging.getLogger("httpx")
+    root_logger = logging.getLogger()
+    prev_httpx_level = httpx_logger.level
+    prev_root_level = root_logger.level
+    httpx_capture = _LogRecordCapture()
+    root_capture = _LogRecordCapture()
+
+    httpx_logger.addHandler(httpx_capture)
+    root_logger.addHandler(root_capture)
+    httpx_logger.setLevel(logging.INFO)
+    root_logger.setLevel(logging.INFO)
+
+    dummy_key = "DUMMY_SYNTHETIC_HTTPX_KEY_909"
+    monkeypatch.setattr(ag_mod.settings, "DATA_GOV_API_KEY", "")
+
+    observed_agmarknet_urls: List[httpx.URL] = []
+
+    def _agmarknet_handler(request: httpx.Request) -> httpx.Response:
+        observed_agmarknet_urls.append(request.url)
+        return httpx.Response(
+            200,
+            json={
+                "total": len(PUNE_ONION_RECORDS),
+                "count": len(PUNE_ONION_RECORDS),
+                "records": PUNE_ONION_RECORDS,
+            },
+            request=request,
+        )
+
+    def _unrelated_handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"ok": True}, request=request)
+
+    try:
+        # Installing the filter again stays idempotent on the HTTPX source logger
+        install_httpx_log_redaction_filter()
+        filter_count = sum(
+            1 for flt in httpx_logger.filters if isinstance(flt, HttpxSecretRedactionFilter)
+        )
+        assert filter_count == 1
+
+        ag_http = httpx.Client(transport=httpx.MockTransport(_agmarknet_handler))
+        ag_client = AgmarknetClient(
+            api_key=dummy_key,
+            http_client=ag_http,
+            sleep_fn=lambda _: None,
+        )
+        batch = ag_client.fetch_spot_records("Onion")
+        assert len(batch.records) == len(PUNE_ONION_RECORDS)
+        assert len(observed_agmarknet_urls) == 1
+        assert observed_agmarknet_urls[0].params.get("api-key") == dummy_key
+
+        with httpx.Client(transport=httpx.MockTransport(_unrelated_handler)) as public_client:
+            resp = public_client.get(
+                "https://example.invalid/mandi-feed",
+                params={"district": "pune", "crop": "onion"},
+            )
+            assert resp.status_code == 200
+
+        for capture in (httpx_capture, root_capture):
+            ag_logs = [m for m in capture.messages if "api.data.gov.in" in m]
+            assert len(ag_logs) == 1
+            assert "HTTP Request: GET " in ag_logs[0]
+            assert "api-key=REDACTED" in ag_logs[0]
+            assert dummy_key not in "\n".join(capture.messages)
+            for rec in capture.records:
+                assert dummy_key not in rec.getMessage()
+                assert dummy_key not in repr(rec.args)
+
+            unrelated_logs = [
+                m
+                for m in capture.messages
+                if "https://example.invalid/mandi-feed?district=pune&crop=onion" in m
+            ]
+            assert len(unrelated_logs) == 1
+            assert "HTTP Request: GET " in unrelated_logs[0]
+    finally:
+        httpx_logger.removeHandler(httpx_capture)
+        root_logger.removeHandler(root_capture)
+        httpx_logger.setLevel(prev_httpx_level)
+        root_logger.setLevel(prev_root_level)
+
+
 def test_startup_background_refresh_opt_in_disabled_by_default_and_handles_success_and_failure(
     tmp_path, monkeypatch
 ):
@@ -1170,25 +1285,23 @@ def test_startup_background_refresh_opt_in_disabled_by_default_and_handles_succe
     Verify opt-in `AGMARKNET_REFRESH_ON_STARTUP`:
     1. Off by default (`False`): startup does not invoke AGMARKNET.
     2. When `True` and upstream responds cleanly: runs in background AFTER DB init, does not block
-       `/health`, logs outcome without leaking `DATA_GOV_API_KEY`, and populates live quotes for
-       normal farmer flow without seeded fallback.
+       `/health`, logs outcome + HTTPX INFO requests without leaking `DATA_GOV_API_KEY`, and
+       populates live quotes for normal farmer flow without seeded fallback.
     3. When `True` and upstream fails/times out: app still boots cleanly (`/health` 200), logs
        sanitized error without `DATA_GOV_API_KEY`, and normal farmer flow stays free of seeded fallback.
     """
-    import logging
     import threading
     import time
     from app import main as app_main_module
 
-    captured_logs: List[str] = []
+    api_capture = _LogRecordCapture()
+    httpx_capture = _LogRecordCapture()
+    httpx_logger = logging.getLogger("httpx")
+    prev_httpx_level = httpx_logger.level
 
-    class _ListHandler(logging.Handler):
-        def emit(self, record):
-            captured_logs.append(self.format(record))
-
-    log_handler = _ListHandler()
-    log_handler.setLevel(logging.INFO)
-    app_main_module.logger.addHandler(log_handler)
+    app_main_module.logger.addHandler(api_capture)
+    httpx_logger.addHandler(httpx_capture)
+    httpx_logger.setLevel(logging.INFO)
 
     secret_key = "SUPER_SECRET_STARTUP_KEY_777"
 
@@ -1220,136 +1333,162 @@ def test_startup_background_refresh_opt_in_disabled_by_default_and_handles_succe
             time.sleep(0.02)
         assert task is not None and task.done(), "Startup refresh background task did not finish cleanly"
 
-    # Case 1: Default off -> no startup refresh task scheduled
-    called_count = {"calls": 0}
-    eng1 = _setup_isolated_db("startup_off")
     try:
-        monkeypatch.setattr(app_main_module.settings, "AGMARKNET_REFRESH_ON_STARTUP", False)
-        monkeypatch.setattr(
-            ag_mod,
-            "AgmarknetClient",
-            lambda **kw: called_count.__setitem__("calls", called_count["calls"] + 1),
-        )
-        with TestClient(app) as client:
-            assert client.get("/health").status_code == 200
-            assert app.state.startup_refresh_task is None
-            assert called_count["calls"] == 0
-    finally:
-        app.dependency_overrides.pop(db_session_module.get_db, None)
-        eng1.dispose()
-
-    # Case 2: Enabled + slow upstream -> /health succeeds before fetch completes; background import populates quotes
-    captured_logs.clear()
-    eng2 = _setup_isolated_db("startup_success")
-    fetch_started = threading.Event()
-    release_fetch = threading.Event()
-    try:
-        def _gated_handler(request: httpx.Request) -> httpx.Response:
-            fetch_started.set()
-            assert release_fetch.wait(timeout=5.0), "Test timeout waiting to release mock transport"
-            commodity = request.url.params.get("filters[commodity]", "")
-            recs = (
-                PUNE_ONION_RECORDS
-                if commodity == "Onion"
-                else (PUNE_TOMATO_RECORDS if commodity == "Tomato" else [])
+        # Case 1: Default off -> no startup refresh task scheduled
+        called_count = {"calls": 0}
+        eng1 = _setup_isolated_db("startup_off")
+        try:
+            monkeypatch.setattr(app_main_module.settings, "AGMARKNET_REFRESH_ON_STARTUP", False)
+            monkeypatch.setattr(
+                ag_mod,
+                "AgmarknetClient",
+                lambda **kw: called_count.__setitem__("calls", called_count["calls"] + 1),
             )
-            return httpx.Response(
-                200,
-                json={"total": len(recs), "count": len(recs), "records": recs},
-                request=request,
+            with TestClient(app) as client:
+                assert client.get("/health").status_code == 200
+                assert app.state.startup_refresh_task is None
+                assert called_count["calls"] == 0
+        finally:
+            app.dependency_overrides.pop(db_session_module.get_db, None)
+            eng1.dispose()
+
+        # Case 2: Enabled + slow upstream -> /health succeeds before fetch completes; background import populates quotes
+        api_capture.clear()
+        httpx_capture.clear()
+        eng2 = _setup_isolated_db("startup_success")
+        fetch_started = threading.Event()
+        release_fetch = threading.Event()
+        observed_request_keys: List[str | None] = []
+        try:
+            def _gated_handler(request: httpx.Request) -> httpx.Response:
+                observed_request_keys.append(request.url.params.get("api-key"))
+                fetch_started.set()
+                assert release_fetch.wait(timeout=5.0), "Test timeout waiting to release mock transport"
+                commodity = request.url.params.get("filters[commodity]", "")
+                recs = (
+                    PUNE_ONION_RECORDS
+                    if commodity == "Onion"
+                    else (PUNE_TOMATO_RECORDS if commodity == "Tomato" else [])
+                )
+                return httpx.Response(
+                    200,
+                    json={"total": len(recs), "count": len(recs), "records": recs},
+                    request=request,
+                )
+
+            gated_http = httpx.Client(transport=httpx.MockTransport(_gated_handler))
+            monkeypatch.setattr(app_main_module.settings, "AGMARKNET_REFRESH_ON_STARTUP", True)
+            monkeypatch.setattr(app_main_module.settings, "DATA_GOV_API_KEY", secret_key)
+            monkeypatch.setattr(
+                ag_mod,
+                "AgmarknetClient",
+                lambda **kw: AgmarknetClient(
+                    api_key=secret_key, http_client=gated_http, sleep_fn=lambda _: None
+                ),
             )
 
-        gated_http = httpx.Client(transport=httpx.MockTransport(_gated_handler))
-        monkeypatch.setattr(app_main_module.settings, "AGMARKNET_REFRESH_ON_STARTUP", True)
-        monkeypatch.setattr(app_main_module.settings, "DATA_GOV_API_KEY", secret_key)
-        monkeypatch.setattr(
-            ag_mod,
-            "AgmarknetClient",
-            lambda **kw: AgmarknetClient(
-                api_key=secret_key, http_client=gated_http, sleep_fn=lambda _: None
-            ),
-        )
+            with TestClient(app) as client:
+                # App starts & answers /health BEFORE upstream fetch completes
+                assert fetch_started.wait(timeout=2.0)
+                assert client.get("/health").status_code == 200
+                task = app.state.startup_refresh_task
+                assert task is not None and not task.done()
 
-        with TestClient(app) as client:
-            # App starts & answers /health BEFORE upstream fetch completes
-            assert fetch_started.wait(timeout=2.0)
-            assert client.get("/health").status_code == 200
-            task = app.state.startup_refresh_task
-            assert task is not None and not task.done()
+                release_fetch.set()
+                _wait_task_done(task)
 
+                res = client.post(
+                    "/analysis/run",
+                    json={
+                        "stateId": "maharashtra",
+                        "districtId": "pune",
+                        "latitude": 18.5204,
+                        "longitude": 73.8567,
+                        "commodityId": "onion",
+                        "quantityQuintals": 20.0,
+                        "radiusKm": 100.0,
+                    },
+                )
+                assert res.status_code == 200
+                data = res.json()["data"]
+                _assert_legacy_pipeline_gated(data)
+                assert data["livePriceComparison"]["comparisonAvailable"] is True
+                assert data["livePriceComparison"]["comparableMandiCount"] == 3
+                assert data["livePriceComparison"]["refreshStatus"]["status"] == "SUCCESS"
+
+                assert len(observed_request_keys) >= 2
+                assert all(key == secret_key for key in observed_request_keys)
+
+                joined_api_logs = "\n".join(api_capture.messages)
+                assert "IMPORTED_QUOTES" in joined_api_logs
+                assert secret_key not in joined_api_logs
+
+                agmarknet_httpx_logs = [m for m in httpx_capture.messages if "api-key=" in m]
+                assert len(agmarknet_httpx_logs) >= 2
+                assert all("HTTP Request: GET " in m for m in agmarknet_httpx_logs)
+                assert all("api-key=REDACTED" in m for m in agmarknet_httpx_logs)
+                assert any("/health" in m for m in httpx_capture.messages)
+                assert secret_key not in "\n".join(httpx_capture.messages)
+                for rec in httpx_capture.records:
+                    assert secret_key not in rec.getMessage()
+                    assert secret_key not in repr(rec.args)
+        finally:
             release_fetch.set()
-            _wait_task_done(task)
+            app.dependency_overrides.pop(db_session_module.get_db, None)
+            eng2.dispose()
 
-            res = client.post(
-                "/analysis/run",
-                json={
-                    "stateId": "maharashtra",
-                    "districtId": "pune",
-                    "latitude": 18.5204,
-                    "longitude": 73.8567,
-                    "commodityId": "onion",
-                    "quantityQuintals": 20.0,
-                    "radiusKm": 100.0,
-                },
+        # Case 3: Enabled + upstream failure -> app boots normally, sanitized error logged, zero seeded prices shown
+        api_capture.clear()
+        httpx_capture.clear()
+        eng3 = _setup_isolated_db("startup_fail")
+        try:
+            failing_client = _make_mock_agmarknet_client(
+                {"Onion": []},
+                timeout_on_commodity="Onion",
+                max_retries=0,
+                api_key=secret_key,
             )
-            assert res.status_code == 200
-            data = res.json()["data"]
-            _assert_legacy_pipeline_gated(data)
-            assert data["livePriceComparison"]["comparisonAvailable"] is True
-            assert data["livePriceComparison"]["comparableMandiCount"] == 3
-            assert data["livePriceComparison"]["refreshStatus"]["status"] == "SUCCESS"
-            joined_logs = "\n".join(captured_logs)
-            assert "IMPORTED_QUOTES" in joined_logs
-            assert secret_key not in joined_logs
+            monkeypatch.setattr(app_main_module.settings, "AGMARKNET_REFRESH_ON_STARTUP", True)
+            monkeypatch.setattr(app_main_module.settings, "DATA_GOV_API_KEY", secret_key)
+            monkeypatch.setattr(ag_mod, "AgmarknetClient", lambda **kw: failing_client)
+
+            with TestClient(app) as client:
+                assert client.get("/health").status_code == 200
+                _wait_task_done(app.state.startup_refresh_task)
+
+                res = client.post(
+                    "/analysis/run",
+                    json={
+                        "stateId": "maharashtra",
+                        "districtId": "pune",
+                        "latitude": 18.5204,
+                        "longitude": 73.8567,
+                        "commodityId": "onion",
+                        "quantityQuintals": 20.0,
+                        "radiusKm": 100.0,
+                    },
+                )
+                assert res.status_code == 200
+                data = res.json()["data"]
+                _assert_legacy_pipeline_gated(data)
+                assert data["search"]["searchStatus"] == "LIVE_PRICES_UNAVAILABLE"
+                assert data["livePriceComparison"]["comparisonAvailable"] is False
+                assert data["livePriceComparison"]["refreshStatus"]["status"] == "FAILED"
+                for obs in data["livePriceComparison"]["observations"]:
+                    assert obs["modalPrice"] is None
+                    assert obs["reportedDate"] != "2026-08-21"
+                joined_api_logs = "\n".join(api_capture.messages)
+                assert "FAILED" in joined_api_logs
+                assert secret_key not in joined_api_logs
+                assert secret_key not in "\n".join(httpx_capture.messages)
+                for rec in httpx_capture.records:
+                    assert secret_key not in rec.getMessage()
+                    assert secret_key not in repr(rec.args)
+                assert secret_key not in json.dumps(data)
+        finally:
+            app.dependency_overrides.pop(db_session_module.get_db, None)
+            eng3.dispose()
     finally:
-        release_fetch.set()
-        app.dependency_overrides.pop(db_session_module.get_db, None)
-        eng2.dispose()
-
-    # Case 3: Enabled + upstream failure -> app boots normally, sanitized error logged, zero seeded prices shown
-    captured_logs.clear()
-    eng3 = _setup_isolated_db("startup_fail")
-    try:
-        failing_client = _make_mock_agmarknet_client(
-            {"Onion": []},
-            timeout_on_commodity="Onion",
-            max_retries=0,
-            api_key=secret_key,
-        )
-        monkeypatch.setattr(app_main_module.settings, "AGMARKNET_REFRESH_ON_STARTUP", True)
-        monkeypatch.setattr(app_main_module.settings, "DATA_GOV_API_KEY", secret_key)
-        monkeypatch.setattr(ag_mod, "AgmarknetClient", lambda **kw: failing_client)
-
-        with TestClient(app) as client:
-            assert client.get("/health").status_code == 200
-            _wait_task_done(app.state.startup_refresh_task)
-
-            res = client.post(
-                "/analysis/run",
-                json={
-                    "stateId": "maharashtra",
-                    "districtId": "pune",
-                    "latitude": 18.5204,
-                    "longitude": 73.8567,
-                    "commodityId": "onion",
-                    "quantityQuintals": 20.0,
-                    "radiusKm": 100.0,
-                },
-            )
-            assert res.status_code == 200
-            data = res.json()["data"]
-            _assert_legacy_pipeline_gated(data)
-            assert data["search"]["searchStatus"] == "LIVE_PRICES_UNAVAILABLE"
-            assert data["livePriceComparison"]["comparisonAvailable"] is False
-            assert data["livePriceComparison"]["refreshStatus"]["status"] == "FAILED"
-            for obs in data["livePriceComparison"]["observations"]:
-                assert obs["modalPrice"] is None
-                assert obs["reportedDate"] != "2026-08-21"
-            joined_logs = "\n".join(captured_logs)
-            assert "FAILED" in joined_logs
-            assert secret_key not in joined_logs
-            assert secret_key not in json.dumps(data)
-    finally:
-        app_main_module.logger.removeHandler(log_handler)
-        app.dependency_overrides.pop(db_session_module.get_db, None)
-        eng3.dispose()
+        app_main_module.logger.removeHandler(api_capture)
+        httpx_logger.removeHandler(httpx_capture)
+        httpx_logger.setLevel(prev_httpx_level)

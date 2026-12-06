@@ -55,6 +55,50 @@ def redact_secrets(text: str, secret: Optional[str] = None) -> str:
     return cleaned
 
 
+def _sanitize_log_arg(value: Any) -> Any:
+    """Redact secret-bearing strings or URL objects inside logging record arguments."""
+    if isinstance(value, str):
+        return redact_secrets(value)
+    if isinstance(value, (int, float, bool)) or value is None:
+        return value
+    rendered = str(value)
+    redacted = redact_secrets(rendered)
+    return redacted if redacted != rendered else value
+
+
+class HttpxSecretRedactionFilter(logging.Filter):
+    """Redact data.gov.in api-key values and secrets at the HTTPX logger source."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.msg, str):
+            record.msg = redact_secrets(record.msg)
+        elif record.msg is not None:
+            record.msg = _sanitize_log_arg(record.msg)
+        if isinstance(record.args, tuple):
+            record.args = tuple(_sanitize_log_arg(arg) for arg in record.args)
+        elif isinstance(record.args, dict):
+            record.args = {key: _sanitize_log_arg(val) for key, val in record.args.items()}
+        if isinstance(record.exc_text, str):
+            record.exc_text = redact_secrets(record.exc_text)
+        return True
+
+
+def install_httpx_log_redaction_filter(
+    target_logger: Optional[logging.Logger] = None,
+) -> HttpxSecretRedactionFilter:
+    """Attach HttpxSecretRedactionFilter once to the HTTPX logger before propagation."""
+    httpx_logger = target_logger or logging.getLogger("httpx")
+    for existing in httpx_logger.filters:
+        if isinstance(existing, HttpxSecretRedactionFilter):
+            return existing
+    log_filter = HttpxSecretRedactionFilter()
+    httpx_logger.addFilter(log_filter)
+    return log_filter
+
+
+install_httpx_log_redaction_filter()
+
+
 def normalize_whitespace(value: Optional[str]) -> str:
     """Trim and collapse consecutive whitespace."""
     return re.sub(r"\s+", " ", str(value or "").strip())

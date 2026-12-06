@@ -14,6 +14,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.config.settings import settings
 from app.db.session import init_db
 from app.db.seed.seed_data import seed_database
+from app.services.agmarknet_probe import probe_agmarknet
 from app.services.agmarknet_service import (
     AgmarknetRefreshService,
     SUPPORTED_PILOT_COMMODITIES,
@@ -99,16 +100,21 @@ async def lifespan(app: FastAPI):
         )
         startup_refresh_task = asyncio.create_task(_execute_startup_agmarknet_refresh())
     app.state.startup_refresh_task = startup_refresh_task
+    startup_probe_task = None
+    if settings.AGMARKNET_PROBE_ON_STARTUP:
+        startup_probe_task = asyncio.create_task(asyncio.to_thread(probe_agmarknet))
 
     try:
         yield
     finally:
-        if startup_refresh_task is not None and not startup_refresh_task.done():
-            startup_refresh_task.cancel()
-            try:
-                await startup_refresh_task
-            except asyncio.CancelledError:
-                pass
+        pending = [
+            task for task in (startup_refresh_task, startup_probe_task)
+            if task is not None and not task.done()
+        ]
+        for task in pending:
+            task.cancel()
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
 
 
 app = FastAPI(

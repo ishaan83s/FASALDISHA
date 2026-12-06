@@ -45,6 +45,9 @@ export interface TranslationDictionary {
     maxRadiusNote: string;
     kmUnit: string;
     ctaButton: string;
+    demoModeLabel: string;
+    demoModeDesc: string;
+    demoModeBadge: string;
     validations: {
       selectStateDistrictCrop: string;
       quantityPositive: string;
@@ -148,6 +151,12 @@ export interface TranslationDictionary {
     optimalRoutingTag: string;
     strategicHoldTag: string;
     sellNowTag: string;
+    unavailableTag: string;
+    unavailableEyebrow: string;
+    demoModeBannerTitle: string;
+    demoModeBannerDesc: string;
+    liveModeBoundaryTitle: string;
+    liveModeBoundaryDesc: string;
     riskOverrideNotice: string;
     netReturnLabel: string;
     netReturnSubtext: string;
@@ -182,6 +191,8 @@ export interface TranslationDictionary {
     modelTypePrecomputed: string;
     sevenDayTitle: string;
     normalTrajectory: string;
+    unavailableTitle: string;
+    unavailableDesc: string;
   };
 
   // Mandi Rankings List & Card (Level 4)
@@ -191,6 +202,7 @@ export interface TranslationDictionary {
     crossDistrictActive: string;
     emptyTitle: string;
     emptySubtitle: string;
+    unavailableSubtitle: string;
     recommendedBadge: string;
     bestChoiceBadge: string;
     kmAway: string;
@@ -337,6 +349,31 @@ export interface TranslationDictionary {
     cropClass: string;
     dataCompleteness: string;
     multiFactorSupport: string;
+  };
+
+  // Reported Live Spot Price Comparison
+  livePrices: {
+    sectionTitle: string;
+    scopeBadge: string;
+    scopeNote: string;
+    batchGrossNote: string;
+    marketColumn: string;
+    varietyGradeColumn: string;
+    modalPriceColumn: string;
+    rangeUnitColumn: string;
+    grossValueColumn: string;
+    dateFreshnessColumn: string;
+    sourceColumn: string;
+    freshCurrent: string;
+    freshDatedLastKnown: string;
+    freshUnavailable: string;
+    comparableGroupHeader: string;
+    uncomparedHeader: string;
+    missingMandisHeader: string;
+    missingMandiActiveNote: string;
+    refreshOutageNotice: string;
+    noPriceDash: string;
+    ageDaysSuffix: string;
   };
 }
 

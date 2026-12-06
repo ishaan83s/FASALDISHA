@@ -2,6 +2,7 @@
 Analysis Request and Response Schemas.
 SSOT Reference: 03_DECISION_ENGINE_SSOT.md, 05_API_CONTRACT.md, 13_JUDGE_PROOF_AND_P0_ACCEPTANCE.md
 """
+from enum import Enum
 from typing import Any, Dict, List, Optional
 from pydantic import Field
 from app.schemas.common import (
@@ -29,6 +30,10 @@ class AnalysisRequest(BaseSchema):
     transport_rate_per_quintal_per_km: Optional[float] = Field(
         default=None,
         description="Optional custom transport rate override in INR/quintal/km",
+    )
+    demo_mode: bool = Field(
+        default=False,
+        description="Explicit opt-in to use legacy seeded demo baselines when live market quotes are absent",
     )
 
 
@@ -108,18 +113,89 @@ class DecisionOutput(BaseSchema):
     decision_confidence: float = 0.0
 
 
+class LiveQuoteFreshness(str, Enum):
+    CURRENT = "CURRENT"
+    DATED_LAST_KNOWN = "DATED_LAST_KNOWN"
+    UNAVAILABLE = "UNAVAILABLE"
+
+
+class LivePriceObservation(BaseSchema):
+    mandi_id: str
+    mandi_name: str
+    district_id: str
+    state_id: str
+    distance_km: float
+    provider_market_name: Optional[str] = None
+    provider_market_id: Optional[str] = None
+    handles_commodity: bool = True
+    commodity_id: str
+    commodity_name: str
+    variety: Optional[str] = None
+    grade: Optional[str] = None
+    min_price: Optional[float] = None
+    modal_price: Optional[float] = None
+    max_price: Optional[float] = None
+    unit: Optional[str] = None
+    estimated_gross_sale_value: Optional[float] = None
+    reported_date: Optional[str] = None
+    age_days: Optional[int] = None
+    freshness: LiveQuoteFreshness
+    classification: DataClassification
+    source: Optional[str] = None
+    fetched_at: Optional[str] = None
+    status_reason: str
+
+
+class ComparableQuoteGroup(BaseSchema):
+    group_key: str
+    commodity_name: str
+    variety: Optional[str] = None
+    grade: Optional[str] = None
+    unit: str
+    reported_date_window: str
+    comparable_mandi_count: int
+    comparison_available: bool
+    quotes: List[LivePriceObservation] = []
+    unavailable_reason: Optional[str] = None
+
+
+class RefreshStatusSummary(BaseSchema):
+    status: str = "NEVER_RUN"  # SUCCESS | FAILED | SKIPPED | NEVER_RUN
+    last_attempt_at: Optional[str] = None
+    last_success_at: Optional[str] = None
+    error_message: Optional[str] = None
+
+
+class LivePriceComparison(BaseSchema):
+    title: str = "Reported Mandi Price Comparison"
+    commodity_id: str
+    commodity_name: str
+    quantity_quintals: float
+    freshness_rule_current_max_age_days: int
+    comparable_date_window_days: int
+    comparison_available: bool
+    comparable_mandi_count: int = 0
+    unavailable_reason: Optional[str] = None
+    scope_note: str
+    comparable_groups: List[ComparableQuoteGroup] = []
+    observations: List[LivePriceObservation] = []
+    refresh_status: RefreshStatusSummary
+
+
 class AnalysisResult(BaseSchema):
     """
     Canonical Top-level Response for POST /analysis/run.
     Frozen response schema for backend and frontend integration.
     """
+    demo_mode: bool = False
     commodity: Commodity
     farmer_context: FarmerContext
     search: SearchMetadata
     local_mandi: Optional[Mandi] = None
-    forecast: ForecastOutput
+    forecast: Optional[ForecastOutput] = None
     weather: WeatherSignal
     risk_summary: RiskSummary
     nearby_mandis: List[CandidateMandi] = []
     data_provenance: DataProvenance
     decision: DecisionOutput
+    live_price_comparison: Optional[LivePriceComparison] = None

@@ -109,7 +109,7 @@ def test_crops_compatibility_endpoint():
 
 
 def test_canonical_analysis_run_success():
-    """Test 4: POST /analysis/run produces a frozen AnalysisResult with multi-mandi ranking."""
+    """Test 4: POST /analysis/run in explicit demoMode produces a frozen legacy AnalysisResult with multi-mandi ranking."""
     payload = {
         "stateId": "maharashtra",
         "districtId": "pune",
@@ -119,6 +119,7 @@ def test_canonical_analysis_run_success():
         "quantityQuintals": 20,
         "radiusKm": 100,
         "transportRatePerQuintalPerKm": 2.5,
+        "demoMode": True,
     }
     response = client.post("/analysis/run", json=payload)
     assert response.status_code == 200
@@ -184,7 +185,7 @@ def test_invalid_analysis_request_handling():
 
 
 def test_cross_boundary_mandi_discovery():
-    """Test 6: Nearby discovery finds cross-district mandis when radius is sufficient."""
+    """Test 6: Nearby discovery finds cross-district mandis when radius is sufficient (explicit demoMode)."""
     # From Pune (lat 18.52, lon 73.85), 120km radius includes Ahmednagar (APMC Shrigonda / APMC Ahmednagar)
     payload = {
         "stateId": "maharashtra",
@@ -194,6 +195,7 @@ def test_cross_boundary_mandi_discovery():
         "commodityId": "onion",
         "quantityQuintals": 15,
         "radiusKm": 150,
+        "demoMode": True,
     }
     response = client.post("/analysis/run", json=payload)
     assert response.status_code == 200
@@ -206,7 +208,7 @@ def test_cross_boundary_mandi_discovery():
 
 
 def test_perishable_vs_non_perishable_segregation():
-    """Test 7: Group-wise crop segregation (Tomato vs Wheat) affects perishability class & risk."""
+    """Test 7: Group-wise crop segregation (Tomato vs Wheat) affects perishability class & risk (explicit demoMode)."""
     # Tomato (Highly Perishable)
     res_tomato = client.post("/analysis/run", json={
         "stateId": "rajasthan",
@@ -216,6 +218,7 @@ def test_perishable_vs_non_perishable_segregation():
         "commodityId": "tomato",
         "quantityQuintals": 10,
         "radiusKm": 100,
+        "demoMode": True,
     })
     assert res_tomato.status_code == 200
     tomato_data = res_tomato.json()["data"]
@@ -230,6 +233,7 @@ def test_perishable_vs_non_perishable_segregation():
         "commodityId": "wheat",
         "quantityQuintals": 50,
         "radiusKm": 100,
+        "demoMode": True,
     })
     assert res_wheat.status_code == 200
     wheat_data = res_wheat.json()["data"]
@@ -237,7 +241,7 @@ def test_perishable_vs_non_perishable_segregation():
 
 
 def test_seeded_risk_override_demonstration():
-    """Test 8: Seeded weather event in Pune produces a deterministic risk override in the decision."""
+    """Test 8: Seeded weather event in Pune produces a deterministic risk override in explicit demoMode."""
     payload = {
         "stateId": "maharashtra",
         "districtId": "pune",
@@ -246,6 +250,7 @@ def test_seeded_risk_override_demonstration():
         "commodityId": "onion",
         "quantityQuintals": 25,
         "radiusKm": 100,
+        "demoMode": True,
     }
     response = client.post("/analysis/run", json=payload)
     assert response.status_code == 200
@@ -341,7 +346,7 @@ def test_invalid_coordinate_range_rejection():
 
 
 def test_consistent_manual_district_selection_pipeline():
-    """Test 13: Manually selecting Kota, Rajasthan coordinates searches Kota region and does not leak Pune seeded weather."""
+    """Test 13: Manually selecting Kota, Rajasthan coordinates in explicit demoMode searches Kota region without Pune weather."""
     payload = {
         "stateId": "rajasthan",
         "districtId": "kota",
@@ -350,6 +355,7 @@ def test_consistent_manual_district_selection_pipeline():
         "commodityId": "wheat",
         "quantityQuintals": 50,
         "radiusKm": 100,
+        "demoMode": True,
     }
     response = client.post("/analysis/run", json=payload)
     assert response.status_code == 200

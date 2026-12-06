@@ -8,6 +8,7 @@ from sqlalchemy import (
     String,
     Boolean,
     Float,
+    Integer,
     ForeignKey,
     DateTime,
     JSON,
@@ -105,17 +106,55 @@ class MandiPriceModel(Base):
     price_id = Column(String(50), primary_key=True, default=lambda: str(uuid.uuid4()))
     mandi_id = Column(String(50), ForeignKey("mandis.mandi_id"), nullable=False)
     commodity_id = Column(String(50), ForeignKey("commodities.commodity_id"), nullable=False)
-    price_date = Column(String(20), nullable=False)
+    price_date = Column(String(20), nullable=False)  # Canonical ISO date YYYY-MM-DD
     min_price = Column(Float, nullable=False)
     modal_price = Column(Float, nullable=False)
     max_price = Column(Float, nullable=False)
     source_classification = Column(String(50), default="SEEDED", nullable=False)
+    provider_market_name = Column(String(150), nullable=True)
+    provider_market_id = Column(String(50), nullable=True)
+    variety = Column(String(100), default="", nullable=False)
+    grade = Column(String(100), default="", nullable=False)
+    unit = Column(String(30), default="INR/quintal", nullable=False)
+    source = Column(String(100), default="SEEDED", nullable=False)
+    fetched_at = Column(DateTime, nullable=True)
 
     mandi = relationship("MandiModel", back_populates="prices")
 
     __table_args__ = (
+        UniqueConstraint(
+            "mandi_id",
+            "commodity_id",
+            "price_date",
+            "variety",
+            "grade",
+            "unit",
+            "source",
+            name="uq_mandi_price_observation",
+        ),
         Index("idx_price_commodity_mandi_date", "commodity_id", "mandi_id", "price_date"),
+        Index("idx_price_live_lookup", "commodity_id", "mandi_id", "source_classification", "price_date"),
     )
+
+
+class MarketRefreshRunModel(Base):
+    __tablename__ = "market_refresh_runs"
+
+    run_id = Column(String(50), primary_key=True, default=lambda: str(uuid.uuid4()))
+    provider = Column(String(50), default="AGMARKNET", nullable=False)
+    resource_id = Column(String(100), nullable=False)
+    status = Column(String(30), nullable=False)  # SUCCESS, FAILED, SKIPPED
+    target_state = Column(String(100), nullable=True)
+    target_district = Column(String(100), nullable=True)
+    target_commodities = Column(JSON, default=list, nullable=False)
+    pages_fetched = Column(Integer, default=0, nullable=False)
+    records_fetched = Column(Integer, default=0, nullable=False)
+    quotes_stored = Column(Integer, default=0, nullable=False)
+    quotes_skipped = Column(Integer, default=0, nullable=False)
+    unmapped_markets = Column(JSON, default=list, nullable=False)
+    error_message = Column(String(500), nullable=True)
+    started_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    finished_at = Column(DateTime, nullable=True)
 
 
 class BuyerModel(Base):

@@ -3,6 +3,7 @@ from app.services.analysis_service import AnalysisService
 from app.services.geography_service import GeographyService
 from app.services.mandi_service import MandiService
 from app.services.market_data_service import MarketDataService
+from app.services.agmarknet_service import AgmarknetClient, AgmarknetRefreshService
 from app.services.forecast_service import ForecastService
 from app.services.transport_service import TransportService
 from app.services.weather_service import WeatherService
@@ -16,6 +17,8 @@ __all__ = [
     "GeographyService",
     "MandiService",
     "MarketDataService",
+    "AgmarknetClient",
+    "AgmarknetRefreshService",
     "ForecastService",
     "TransportService",
     "WeatherService",

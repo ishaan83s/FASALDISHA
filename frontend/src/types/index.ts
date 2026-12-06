@@ -18,14 +18,15 @@ export type PerishabilityClass =
 
 export type CropGroup = 'PERISHABLE' | 'NON_PERISHABLE';
 
-export type BaseDecision = 'SELL_NOW' | 'HOLD' | 'TRAVEL';
+export type BaseDecision = 'SELL_NOW' | 'HOLD' | 'TRAVEL' | 'UNAVAILABLE';
 
 export type FinalRecommendation =
   | 'SELL_NOW'
   | 'HOLD'
   | 'SELL_AT_RECOMMENDED_MANDI'
   | 'SELL_EARLY_DUE_TO_RISK'
-  | 'AVOID_MANDI_OR_ROUTE';
+  | 'AVOID_MANDI_OR_ROUTE'
+  | 'UNAVAILABLE';
 
 export type RiskLevel = 'LOW' | 'MODERATE' | 'HIGH' | 'CRITICAL';
 
@@ -220,17 +221,84 @@ export interface DecisionOutput {
   decisionConfidence: number;
 }
 
+export type LiveQuoteFreshness = 'CURRENT' | 'DATED_LAST_KNOWN' | 'UNAVAILABLE';
+
+export interface LivePriceObservation {
+  mandiId: string;
+  mandiName: string;
+  districtId: string;
+  stateId: string;
+  distanceKm: number;
+  providerMarketName?: string | null;
+  providerMarketId?: string | null;
+  handlesCommodity: boolean;
+  commodityId: string;
+  commodityName: string;
+  variety?: string | null;
+  grade?: string | null;
+  minPrice?: number | null;
+  modalPrice?: number | null;
+  maxPrice?: number | null;
+  unit?: string | null;
+  estimatedGrossSaleValue?: number | null;
+  reportedDate?: string | null;
+  ageDays?: number | null;
+  freshness: LiveQuoteFreshness;
+  classification: DataClassification;
+  source?: string | null;
+  fetchedAt?: string | null;
+  statusReason: string;
+}
+
+export interface ComparableQuoteGroup {
+  groupKey: string;
+  commodityName: string;
+  variety?: string | null;
+  grade?: string | null;
+  unit: string;
+  reportedDateWindow: string;
+  comparableMandiCount: number;
+  comparisonAvailable: boolean;
+  quotes: LivePriceObservation[];
+  unavailableReason?: string | null;
+}
+
+export interface RefreshStatusSummary {
+  status: string;
+  lastAttemptAt?: string | null;
+  lastSuccessAt?: string | null;
+  errorMessage?: string | null;
+}
+
+export interface LivePriceComparison {
+  title: string;
+  commodityId: string;
+  commodityName: string;
+  quantityQuintals: number;
+  freshnessRuleCurrentMaxAgeDays: number;
+  comparableDateWindowDays: number;
+  comparisonAvailable: boolean;
+  comparableMandiCount: number;
+  unavailableReason?: string | null;
+  scopeNote: string;
+  comparableGroups: ComparableQuoteGroup[];
+  observations: LivePriceObservation[];
+  refreshStatus: RefreshStatusSummary;
+}
+
 export interface AnalysisResult {
+  demoMode?: boolean;
   commodity: Commodity;
   farmerContext: FarmerContext;
   search: SearchMetadata;
   localMandi?: Mandi;
-  forecast: ForecastOutput;
+  forecast: ForecastOutput | null;
   weather: WeatherSignal;
   riskSummary: RiskSummary;
   nearbyMandis: CandidateMandi[];
   dataProvenance: DataProvenance;
   decision: DecisionOutput;
+  livePriceComparison?: LivePriceComparison | null;
 }
 
 export interface AnalysisRequest {
@@ -242,6 +310,7 @@ export interface AnalysisRequest {
   quantityQuintals: number;
   radiusKm: number;
   transportRatePerQuintalPerKm?: number;
+  demoMode?: boolean;
 }
 
 export interface ErrorDetail {

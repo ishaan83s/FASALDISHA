@@ -80,8 +80,8 @@ def test_05_commodities_and_crops_compatibility():
 
 def test_06_analysis_run_pune_onion_seeded_risk_override():
     """
-    Judge Proof Scenario A: Deterministic Seeded Weather Risk Override.
-    Pune Onion should trigger SEEDED heavy rain alert, overriding HOLD to SELL_EARLY_DUE_TO_RISK.
+    Judge Proof Scenario A (Explicit Demo Mode): Deterministic Seeded Weather Risk Override.
+    Pune Onion in explicit demoMode should trigger SEEDED heavy rain alert, overriding HOLD to SELL_EARLY_DUE_TO_RISK.
     """
     payload = {
         "stateId": "maharashtra",
@@ -92,6 +92,7 @@ def test_06_analysis_run_pune_onion_seeded_risk_override():
         "quantityQuintals": 25.0,
         "radiusKm": 120.0,
         "transportRatePerQuintalPerKm": 2.5,
+        "demoMode": True,
     }
     response = client.post("/analysis/run", json=payload)
     assert response.status_code == 200
@@ -141,7 +142,7 @@ def test_06_analysis_run_pune_onion_seeded_risk_override():
 
 def test_07_analysis_run_non_perishable_wheat_normal_hold():
     """
-    Judge Proof Scenario B: Non-Perishable Crop with Normal Hold Decision.
+    Judge Proof Scenario B (Explicit Demo Mode): Non-Perishable Crop with Normal Hold Decision.
     Kota Wheat under normal weather should yield HOLD recommendation with peak alert.
     """
     payload = {
@@ -152,6 +153,7 @@ def test_07_analysis_run_non_perishable_wheat_normal_hold():
         "commodityId": "wheat",
         "quantityQuintals": 50.0,
         "radiusKm": 100.0,
+        "demoMode": True,
     }
     response = client.post("/analysis/run", json=payload)
     assert response.status_code == 200
@@ -170,7 +172,7 @@ def test_07_analysis_run_non_perishable_wheat_normal_hold():
 
 def test_08_analysis_run_cross_boundary_discovery():
     """
-    Judge Proof Scenario D: Cross-District / Cross-State Candidate Discovery.
+    Judge Proof Scenario D (Explicit Demo Mode): Cross-District / Cross-State Candidate Discovery.
     Search from Pune with 150 km radius should include mandis from Ahmednagar/Nashik.
     """
     payload = {
@@ -181,6 +183,7 @@ def test_08_analysis_run_cross_boundary_discovery():
         "commodityId": "onion",
         "quantityQuintals": 20.0,
         "radiusKm": 150.0,
+        "demoMode": True,
     }
     response = client.post("/analysis/run", json=payload)
     assert response.status_code == 200
@@ -199,7 +202,7 @@ def test_08_analysis_run_cross_boundary_discovery():
 
 def test_09_analysis_run_quantity_economics():
     """
-    Verify transport cost and revenue scale accurately with quantity.
+    Verify transport cost and revenue scale accurately with quantity (explicit demoMode).
     """
     payload_10 = {
         "stateId": "maharashtra",
@@ -210,6 +213,7 @@ def test_09_analysis_run_quantity_economics():
         "quantityQuintals": 10.0,
         "radiusKm": 100.0,
         "transportRatePerQuintalPerKm": 2.5,
+        "demoMode": True,
     }
     payload_50 = {
         "stateId": "maharashtra",
@@ -220,6 +224,7 @@ def test_09_analysis_run_quantity_economics():
         "quantityQuintals": 50.0,
         "radiusKm": 100.0,
         "transportRatePerQuintalPerKm": 2.5,
+        "demoMode": True,
     }
 
     res_10 = client.post("/analysis/run", json=payload_10).json()["data"]["nearbyMandis"][0]

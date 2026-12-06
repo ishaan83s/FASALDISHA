@@ -53,6 +53,7 @@ export const AnalysisFormPage: React.FC<AnalysisFormPageProps> = ({
   const [quantityQuintals, setQuantityQuintals] = useState<number>(25);
   const [radiusKm, setRadiusKm] = useState<number>(120);
   const [customTransportRate, setCustomTransportRate] = useState<string>('');
+  const [demoMode, setDemoMode] = useState<boolean>(false);
 
   const [loadingStates, setLoadingStates] = useState<boolean>(true);
   const [loadingDistricts, setLoadingDistricts] = useState<boolean>(false);
@@ -239,6 +240,7 @@ export const AnalysisFormPage: React.FC<AnalysisFormPageProps> = ({
       transportRatePerQuintalPerKm: customTransportRate
         ? parseFloat(customTransportRate)
         : undefined,
+      demoMode,
     };
 
     try {
@@ -403,6 +405,32 @@ export const AnalysisFormPage: React.FC<AnalysisFormPageProps> = ({
                 </button>
               ))}
             </div>
+          </div>
+
+          {/* Explicit Opt-In for Legacy Seeded Demo Scenarios (Off by default) */}
+          <div className="pt-2 border-t border-earth-200/70 dark:border-slate-800">
+            <label className="flex items-start gap-3 p-3 rounded-2xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-900/60 cursor-pointer">
+              <input
+                id="demo-mode-toggle"
+                type="checkbox"
+                checked={demoMode}
+                onChange={(e) => setDemoMode(e.target.checked)}
+                className="mt-1 h-4 w-4 rounded border-amber-400 text-amber-600 focus:ring-amber-500"
+              />
+              <div className="text-xs space-y-0.5">
+                <div className="flex items-center gap-2">
+                  <span className="font-bold text-slate-900 dark:text-white">
+                    {t('form.demoModeLabel')}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-amber-200/70 dark:bg-amber-900/70 text-amber-900 dark:text-amber-200">
+                    {t('form.demoModeBadge')}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                  {t('form.demoModeDesc')}
+                </p>
+              </div>
+            </label>
           </div>
         </div>
 

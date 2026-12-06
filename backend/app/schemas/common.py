@@ -41,6 +41,7 @@ class BaseDecision(str, Enum):
     SELL_NOW = "SELL_NOW"
     HOLD = "HOLD"
     TRAVEL = "TRAVEL"
+    UNAVAILABLE = "UNAVAILABLE"
 
 
 class FinalRecommendation(str, Enum):
@@ -49,6 +50,7 @@ class FinalRecommendation(str, Enum):
     SELL_AT_RECOMMENDED_MANDI = "SELL_AT_RECOMMENDED_MANDI"
     SELL_EARLY_DUE_TO_RISK = "SELL_EARLY_DUE_TO_RISK"
     AVOID_MANDI_OR_ROUTE = "AVOID_MANDI_OR_ROUTE"
+    UNAVAILABLE = "UNAVAILABLE"
 
 
 class RiskLevel(str, Enum):

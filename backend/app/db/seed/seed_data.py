@@ -115,6 +115,8 @@ COMMODITIES: List[Dict[str, Any]] = [
 MANDIS: List[Dict[str, Any]] = [
     # Maharashtra - Pune Region
     {"mandi_id": "mandi_pune_gultekdi", "mandi_name": "APMC Pune (Gultekdi)", "state_id": "maharashtra", "district_id": "pune", "latitude": 18.4975, "longitude": 73.8644, "active": True},
+    {"mandi_id": "mandi_pune_pimpri", "mandi_name": "APMC Pimpri Sub-Market, Pune", "state_id": "maharashtra", "district_id": "pune", "latitude": 18.6239, "longitude": 73.8005, "active": True},
+    {"mandi_id": "mandi_pune_moshi", "mandi_name": "APMC Moshi Sub-Market, Pune", "state_id": "maharashtra", "district_id": "pune", "latitude": 18.6626, "longitude": 73.8467, "active": True},
     {"mandi_id": "mandi_pune_chakan", "mandi_name": "APMC Chakan (Khed)", "state_id": "maharashtra", "district_id": "pune", "latitude": 18.7562, "longitude": 73.8596, "active": True},
     {"mandi_id": "mandi_pune_shirur", "mandi_name": "APMC Shirur", "state_id": "maharashtra", "district_id": "pune", "latitude": 18.8277, "longitude": 74.3779, "active": True},
     {"mandi_id": "mandi_pune_junnar", "mandi_name": "APMC Narayangaon (Junnar)", "state_id": "maharashtra", "district_id": "pune", "latitude": 19.1200, "longitude": 73.9700, "active": True},
@@ -178,8 +180,12 @@ def seed_database():
         db.commit()
 
         # 5. Seed Mandi Commodities Availability
+        live_pilot_only_mandis = {"mandi_pune_pimpri", "mandi_pune_moshi"}
+        live_pilot_commodities = {"onion", "tomato"}
         for mandi in MANDIS:
             for comm in COMMODITIES:
+                if mandi["mandi_id"] in live_pilot_only_mandis and comm["commodity_id"] not in live_pilot_commodities:
+                    continue
                 existing = db.query(MandiCommodityModel).filter_by(
                     mandi_id=mandi["mandi_id"], commodity_id=comm["commodity_id"]
                 ).first()
@@ -191,7 +197,7 @@ def seed_database():
                         source_classification="REAL"
                     ))
 
-        # 6. Seed Baseline Prices for Mandis
+        # 6. Seed Baseline Prices for legacy demo mandis (skip live-pilot sub-markets so no fake prices exist)
         price_bases = {
             "onion": {"min": 2100.0, "modal": 2350.0, "max": 2550.0},
             "tomato": {"min": 1700.0, "modal": 1950.0, "max": 2200.0},
@@ -203,6 +209,8 @@ def seed_database():
         }
 
         for mandi in MANDIS:
+            if mandi["mandi_id"] in live_pilot_only_mandis:
+                continue
             for comm_id, price_info in price_bases.items():
                 existing = db.query(MandiPriceModel).filter_by(
                     mandi_id=mandi["mandi_id"], commodity_id=comm_id
@@ -218,6 +226,10 @@ def seed_database():
                         modal_price=price_info["modal"] + offset,
                         max_price=price_info["max"] + offset,
                         source_classification="SEEDED",
+                        unit="INR/quintal",
+                        source="SEEDED",
+                        variety="",
+                        grade="",
                     ))
 
         # 7. Seed Synthetic Buyers (Judge Proof requirement: active count, demand, offer strength, reliability)

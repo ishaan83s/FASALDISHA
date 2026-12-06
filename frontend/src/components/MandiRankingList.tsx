@@ -13,6 +13,8 @@ interface MandiRankingListProps {
   recommendedMandiId?: string;
   radiusKm: number;
   isCrossBoundary?: boolean;
+  searchStatus?: string;
+  demoMode?: boolean;
 }
 
 export const MandiRankingList: React.FC<MandiRankingListProps> = ({
@@ -20,18 +22,25 @@ export const MandiRankingList: React.FC<MandiRankingListProps> = ({
   recommendedMandiId,
   radiusKm,
   isCrossBoundary,
+  searchStatus,
+  demoMode,
 }) => {
   const { t } = useLanguage();
 
   if (!candidates || candidates.length === 0) {
+    const isLivePricesUnavailable = searchStatus === 'LIVE_PRICES_UNAVAILABLE' && !demoMode;
     return (
       <div className="p-8 text-center bg-white dark:bg-[#151c24] border border-earth-200 dark:border-slate-800 rounded-3xl">
         <Store className="w-8 h-8 text-slate-400 mx-auto mb-2" />
         <h3 className="text-base font-bold text-slate-700 dark:text-slate-300 font-heading">
-          {t('rankings.emptyTitle', { radius: radiusKm })}
+          {isLivePricesUnavailable
+            ? t('decisionHero.unavailableTag')
+            : t('rankings.emptyTitle', { radius: radiusKm })}
         </h3>
-        <p className="text-xs text-slate-400 mt-1">
-          {t('rankings.emptySubtitle')}
+        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-lg mx-auto leading-relaxed">
+          {isLivePricesUnavailable
+            ? t('rankings.unavailableSubtitle')
+            : t('rankings.emptySubtitle')}
         </p>
       </div>
     );

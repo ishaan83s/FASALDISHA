@@ -24,7 +24,7 @@ except Exception:
 
 scenarios = [
     (
-        "Scenario A (Pune Onion - Seeded Risk Override)",
+        "Scenario A (Demo: Pune Onion - Seeded Risk Override)",
         {
             "stateId": "maharashtra",
             "districtId": "pune",
@@ -33,10 +33,11 @@ scenarios = [
             "commodityId": "onion",
             "quantityQuintals": 25.0,
             "radiusKm": 120.0,
+            "demoMode": True,
         },
     ),
     (
-        "Scenario B (Nashik Tomato - Highly Perishable)",
+        "Scenario B (Demo: Nashik Tomato - Highly Perishable)",
         {
             "stateId": "maharashtra",
             "districtId": "nashik",
@@ -45,10 +46,11 @@ scenarios = [
             "commodityId": "tomato",
             "quantityQuintals": 15.0,
             "radiusKm": 100.0,
+            "demoMode": True,
         },
     ),
     (
-        "Scenario C (Kota Wheat - Non-Perishable Normal Hold)",
+        "Scenario C (Demo: Kota Wheat - Non-Perishable Normal Hold)",
         {
             "stateId": "rajasthan",
             "districtId": "kota",
@@ -57,10 +59,11 @@ scenarios = [
             "commodityId": "wheat",
             "quantityQuintals": 50.0,
             "radiusKm": 100.0,
+            "demoMode": True,
         },
     ),
     (
-        "Scenario D (Ahmedabad Cotton - Cross-Boundary)",
+        "Scenario D (Demo: Ahmedabad Cotton - Cross-Boundary)",
         {
             "stateId": "gujarat",
             "districtId": "ahmedabad",
@@ -69,6 +72,7 @@ scenarios = [
             "commodityId": "cotton",
             "quantityQuintals": 30.0,
             "radiusKm": 150.0,
+            "demoMode": True,
         },
     ),
 ]

@@ -1,5 +1,7 @@
 /**
- * DecisionHeroCard Component: LEVEL 1 & 2 "What Should I Do?" & Primary Profit Focal Point.
+ * DecisionHeroCard Component:
+ * - Explicit Demo Mode: LEVEL 1 & 2 "What Should I Do?" & Primary Profit Focal Point.
+ * - Normal Spot-Price Mode: Regional Animated Overview with Comparable Spot Prices & Live Weather.
  * SSOT Reference: 06_FRONTEND_CONTRACT.md Section 3, Design Reference Wireframe.
  */
 import React, { useEffect, useState } from 'react';
@@ -9,9 +11,10 @@ import type {
   ForecastOutput,
   FarmerContext,
   WeatherSignal,
+  LivePriceComparison,
+  LiveQuoteFreshness,
 } from '../types';
 import { useLanguage } from '../i18n';
-import { useLiveWeather } from '../hooks/useLiveWeather';
 import { RegionalAnimatedBackground } from './RegionalAnimatedBackground';
 import {
   TrendingUp,
@@ -23,17 +26,25 @@ import {
   ShieldCheck,
   Pause,
   Play,
+  Store,
+  CloudSun,
+  CloudOff,
+  Radio,
 } from 'lucide-react';
 import styles from './DecisionHeroCard.module.css';
 
 interface DecisionHeroCardProps {
   decision: DecisionOutput;
-  forecast: ForecastOutput;
+  forecast?: ForecastOutput | null;
   topMandi?: CandidateMandi;
   commodityName: string;
   farmerContext?: FarmerContext;
-  weather?: WeatherSignal;
+  weather?: WeatherSignal | null;
+  demoMode?: boolean;
+  livePriceComparison?: LivePriceComparison | null;
 }
+
+const formatInr = (val: number): string => `₹${Math.round(val).toLocaleString('en-IN')}`;
 
 export const DecisionHeroCard: React.FC<DecisionHeroCardProps> = ({
   decision,
@@ -42,8 +53,17 @@ export const DecisionHeroCard: React.FC<DecisionHeroCardProps> = ({
   commodityName,
   farmerContext,
   weather,
+  demoMode = false,
+  livePriceComparison,
 }) => {
-  const { t, getLocalizedDecisionTitle, getLocalizedDecisionReason } = useLanguage();
+  const {
+    t,
+    translateCrop,
+    translateDistrict,
+    translateClassification,
+    getLocalizedDecisionTitle,
+    getLocalizedDecisionReason,
+  } = useLanguage();
   const [prefersReducedMotion, setPrefersReducedMotion] = useState<boolean>(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
       return false;
@@ -51,7 +71,6 @@ export const DecisionHeroCard: React.FC<DecisionHeroCardProps> = ({
     return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   });
   const [isScenePlaying, setIsScenePlaying] = useState<boolean>(true);
-  const { liveWeather } = useLiveWeather(farmerContext);
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
@@ -70,8 +89,68 @@ export const DecisionHeroCard: React.FC<DecisionHeroCardProps> = ({
   const isRiskOverride = decision.riskOverrideApplied;
   const rec = String(decision.finalRecommendation);
   const targetMandiName = decision.recommendedMandi?.mandiName || topMandi?.mandi.mandiName || '';
+  const activeWeather = weather ?? null;
+  const isWeatherVerifiedLive = Boolean(
+    activeWeather &&
+      activeWeather.status === 'ACTIVE' &&
+      (activeWeather.classification === 'REAL' || activeWeather.classification === 'CACHED_REAL')
+  );
+
+  // Normal Spot-Price Mode summary derived strictly from valid comparableGroups
+  const comparableGroups = livePriceComparison?.comparableGroups || [];
+  const primaryGroup = comparableGroups[0] || null;
+  const allObservations = livePriceComparison?.observations || [];
+  const availableObservations = allObservations.filter((obs) => obs.freshness !== 'UNAVAILABLE');
+  const refreshStatus = livePriceComparison?.refreshStatus;
+
+  const comparableModalPrices = primaryGroup
+    ? primaryGroup.quotes
+        .map((q) => q.modalPrice)
+        .filter((p): p is number => typeof p === 'number' && !Number.isNaN(p))
+    : [];
+
+  const hasComparableRange = comparableModalPrices.length > 0;
+  const minComparableModal = hasComparableRange ? Math.min(...comparableModalPrices) : null;
+  const maxComparableModal = hasComparableRange ? Math.max(...comparableModalPrices) : null;
+
+  const representativeFreshness: LiveQuoteFreshness =
+    primaryGroup?.quotes[0]?.freshness ||
+    availableObservations[0]?.freshness ||
+    'UNAVAILABLE';
+
+  const getFreshnessLabel = (freshness: LiveQuoteFreshness): string => {
+    if (freshness === 'CURRENT') return t('livePrices.freshCurrent');
+    if (freshness === 'DATED_LAST_KNOWN') return t('livePrices.freshDatedLastKnown');
+    return t('livePrices.freshUnavailable');
+  };
 
   const getCardTheme = () => {
+    if (!demoMode) {
+      return {
+        decisionTint: primaryGroup ? ('recommended' as const) : ('neutral' as const),
+        badgeColor: primaryGroup
+          ? 'bg-emerald-600/80 text-white border-emerald-300/65 shadow-sm'
+          : 'bg-slate-700/80 text-white border-slate-300/65 shadow-sm',
+        actionTag: t('decisionHero.liveModeTag'),
+        actionTitle: t('decisionHero.liveModeTitle', {
+          crop: translateCrop(commodityName),
+          district: farmerContext?.districtId
+            ? translateDistrict(farmerContext.districtId)
+            : '',
+        }),
+        icon: <Store className="w-8 h-8 text-emerald-300" aria-hidden="true" />,
+      };
+    }
+
+    if (rec === 'UNAVAILABLE') {
+      return {
+        decisionTint: 'neutral' as const,
+        badgeColor: 'bg-amber-600/80 text-white border-amber-300/65 shadow-sm',
+        actionTag: t('decisionHero.unavailableTag'),
+        actionTitle: getLocalizedDecisionTitle(rec, targetMandiName, commodityName, isRiskOverride),
+        icon: <AlertTriangle className="w-8 h-8 text-amber-300" aria-hidden="true" />,
+      };
+    }
     if (isRiskOverride || rec === 'SELL_EARLY_DUE_TO_RISK') {
       return {
         decisionTint: 'risk' as const,
@@ -114,14 +193,31 @@ export const DecisionHeroCard: React.FC<DecisionHeroCardProps> = ({
   };
 
   const theme = getCardTheme();
-  const localizedReason = getLocalizedDecisionReason(
-    rec,
-    decision.humanReadableReason,
-    targetMandiName,
-    commodityName,
-    isRiskOverride
-  );
-  const activeWeather = liveWeather ?? weather ?? null;
+
+  const getLiveModeSummaryText = (): string => {
+    if (primaryGroup) {
+      const varietyLabel = [primaryGroup.variety, primaryGroup.grade].filter(Boolean).join(' / ');
+      return t('decisionHero.liveModeComparableSummary', {
+        count: primaryGroup.comparableMandiCount,
+        variety: varietyLabel || translateCrop(primaryGroup.commodityName),
+        date: primaryGroup.reportedDateWindow,
+      });
+    }
+    if (availableObservations.length > 0) {
+      return livePriceComparison?.unavailableReason || t('decisionHero.liveModeUncomparedSummary');
+    }
+    return livePriceComparison?.unavailableReason || t('decisionHero.liveModeNoQuotesSummary');
+  };
+
+  const localizedReason = !demoMode
+    ? getLiveModeSummaryText()
+    : getLocalizedDecisionReason(
+        rec,
+        decision.humanReadableReason,
+        targetMandiName,
+        commodityName,
+        isRiskOverride
+      );
 
   return (
     <div
@@ -140,23 +236,35 @@ export const DecisionHeroCard: React.FC<DecisionHeroCardProps> = ({
         {/* Top Badges Row */}
         <div className="flex flex-wrap items-center justify-between gap-2.5 text-xs">
           <div className="flex flex-wrap items-center gap-2">
-            <span className={`px-3 py-1 rounded-full font-bold border uppercase tracking-wider backdrop-blur-xs ${theme.badgeColor}`}>
+            <span
+              className={`px-3 py-1 rounded-full font-bold border uppercase tracking-wider backdrop-blur-xs ${theme.badgeColor}`}
+            >
               {theme.actionTag}
             </span>
 
-            {isRiskOverride && (
+            {demoMode && isRiskOverride && (
               <span className="px-2.5 py-0.5 rounded-full font-semibold bg-amber-500/80 text-white border border-amber-200/65 backdrop-blur-xs shadow-sm flex items-center gap-1">
                 <Zap className="w-3.5 h-3.5 text-amber-100" aria-hidden="true" />
                 {t('decisionHero.riskOverrideNotice')}
               </span>
             )}
+
+            {!demoMode && refreshStatus && (
+              <span className="px-2.5 py-0.5 rounded-full font-semibold bg-slate-950/55 text-slate-100 border border-white/25 backdrop-blur-xs">
+                {t('decisionHero.refreshStatusPrefix', { status: refreshStatus.status })}
+              </span>
+            )}
           </div>
 
           <div className={`${styles.copyShadow} flex items-center gap-2 text-white`}>
-            <span className="font-medium">{t('decisionHero.analysisConfidence')}</span>
-            <span className="px-2 py-0.5 rounded-lg bg-slate-950/60 border border-white/30 font-extrabold text-white backdrop-blur-xs">
-              {Math.round(decision.decisionConfidence * 100)}%
-            </span>
+            {demoMode && (
+              <>
+                <span className="font-medium">{t('decisionHero.analysisConfidence')}</span>
+                <span className="px-2 py-0.5 rounded-lg bg-slate-950/60 border border-white/30 font-extrabold text-white backdrop-blur-xs">
+                  {Math.round(decision.decisionConfidence * 100)}%
+                </span>
+              </>
+            )}
             {!prefersReducedMotion && (
               <button
                 type="button"
@@ -178,13 +286,21 @@ export const DecisionHeroCard: React.FC<DecisionHeroCardProps> = ({
           </div>
         </div>
 
-        {/* Level 1: Primary Action Headline */}
+        {/* Level 1: Primary Headline */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1.5 max-w-2xl">
-            <span className={`${styles.copyShadow} text-xs uppercase font-bold text-emerald-300 tracking-wider`}>
-              {t('decisionHero.bestDecisionEyebrow')}
+            <span
+              className={`${styles.copyShadow} text-xs uppercase font-bold text-emerald-300 tracking-wider`}
+            >
+              {!demoMode
+                ? t('decisionHero.liveModeEyebrow')
+                : rec === 'UNAVAILABLE'
+                  ? t('decisionHero.unavailableEyebrow')
+                  : t('decisionHero.bestDecisionEyebrow')}
             </span>
-            <h1 className={`${styles.headlineShadow} text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-white font-heading`}>
+            <h1
+              className={`${styles.headlineShadow} text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-white font-heading`}
+            >
               {theme.actionTitle}
             </h1>
             <p className={`${styles.copyShadow} text-xs sm:text-sm text-white/95 leading-relaxed pt-0.5`}>
@@ -197,8 +313,111 @@ export const DecisionHeroCard: React.FC<DecisionHeroCardProps> = ({
           </div>
         </div>
 
-        {/* Level 2: Money & Profit Section (As indicated in Wireframe) */}
-        {topMandi && (
+        {/* Level 2A: Normal Spot-Price Mode Honest Summary Tiles */}
+        {!demoMode && (
+          <div className="pt-2 border-t border-white/20">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {/* Comparable Spot Price Range (strictly from comparableGroups[0]) */}
+              <div
+                className={`${hasComparableRange ? styles.glassTilePrimary : styles.glassTile} p-3.5 border ${
+                  hasComparableRange ? 'border-emerald-300/65' : 'border-white/20'
+                } rounded-2xl flex flex-col justify-between`}
+              >
+                <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-200 block">
+                  {t('decisionHero.comparablePriceRangeLabel')}
+                </span>
+                {hasComparableRange && minComparableModal !== null && maxComparableModal !== null ? (
+                  <>
+                    <p className="text-xl sm:text-2xl font-black text-white mt-0.5 font-heading">
+                      {minComparableModal === maxComparableModal
+                        ? `${formatInr(minComparableModal)}/q`
+                        : `${formatInr(minComparableModal)} – ${formatInr(maxComparableModal)}/q`}
+                    </p>
+                    <span className="text-[11px] text-emerald-100/90 mt-0.5 block">
+                      {primaryGroup?.comparableMandiCount} •{' '}
+                      {[primaryGroup?.variety, primaryGroup?.grade].filter(Boolean).join(' / ') ||
+                        primaryGroup?.unit}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-base sm:text-lg font-bold text-white mt-1 font-heading">
+                      {t('decisionHero.noComparableGroupValue')}
+                    </p>
+                    <span className="text-[11px] text-slate-200 mt-0.5 block">
+                      {availableObservations.length > 0
+                        ? t('decisionHero.uncomparedCountNote', {
+                            count: availableObservations.length,
+                          })
+                        : t('decisionHero.noReportedQuotesNote')}
+                    </span>
+                  </>
+                )}
+              </div>
+
+              {/* Live Weather Summary (Open-Meteo or Explicit Unavailable) */}
+              <div className={`${styles.glassTile} p-3.5 border border-white/20 rounded-2xl flex flex-col justify-between`}>
+                <div className="flex items-center justify-between text-xs text-slate-100">
+                  <span className="flex items-center gap-1 font-semibold">
+                    {isWeatherVerifiedLive ? (
+                      <CloudSun className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+                    ) : (
+                      <CloudOff className="w-3.5 h-3.5 text-slate-300" aria-hidden="true" />
+                    )}
+                    <span>{t('decisionHero.liveWeatherCardLabel')}</span>
+                  </span>
+                </div>
+                {isWeatherVerifiedLive && activeWeather ? (
+                  <div className="mt-1">
+                    <p className="text-xl font-bold text-white font-heading">
+                      {typeof activeWeather.temperatureC === 'number'
+                        ? `${Math.round(activeWeather.temperatureC)}°C`
+                        : activeWeather.conditionLabel || translateClassification(activeWeather.classification)}
+                    </p>
+                    <span className="text-[11px] text-slate-200">
+                      {activeWeather.conditionLabel || ''}
+                      {activeWeather.conditionLabel ? ' • ' : ''}
+                      {translateClassification(activeWeather.classification)}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="mt-1">
+                    <p className="text-base font-bold text-white font-heading">
+                      {t('weather.unavailableTitle')}
+                    </p>
+                    <span className="text-[11px] text-slate-200">
+                      {translateClassification('UNAVAILABLE')}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* Quote Freshness & Feed Refresh Status (strictly separated) */}
+              <div className={`${styles.glassTile} p-3.5 border border-white/20 rounded-2xl flex flex-col justify-between`}>
+                <div className="flex items-center justify-between text-xs text-slate-100">
+                  <span className="flex items-center gap-1 font-semibold">
+                    <Radio className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" />
+                    <span>{t('decisionHero.feedFreshnessLabel')}</span>
+                  </span>
+                </div>
+                <div className="mt-1">
+                  <p className="text-base font-bold text-white line-clamp-1">
+                    {getFreshnessLabel(representativeFreshness)}
+                  </p>
+                  <span className="text-[11px] text-slate-200">
+                    {t('decisionHero.refreshStatusPrefix', {
+                      status: refreshStatus?.status || 'NEVER_RUN',
+                    })}
+                    {primaryGroup?.reportedDateWindow ? ` • ${primaryGroup.reportedDateWindow}` : ''}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Level 2B: Demo Mode Money & Profit Section (Only when explicit demoMode + forecast exist) */}
+        {demoMode && topMandi && forecast && rec !== 'UNAVAILABLE' && (
           <div className="pt-2 border-t border-white/20">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {/* Primary Net Return Box */}
@@ -230,7 +449,13 @@ export const DecisionHeroCard: React.FC<DecisionHeroCardProps> = ({
                     ₹{forecast.expectedPeakPrice.toLocaleString('en-IN')}/q
                   </p>
                   <span className="text-[11px] text-slate-200">
-                    {t('decisionHero.expectedPeakPrice')} (+{(((forecast.expectedPeakPrice - forecast.currentPrice) / Math.max(forecast.currentPrice, 1)) * 100).toFixed(1)}%)
+                    {t('decisionHero.expectedPeakPrice')} (+
+                    {(
+                      ((forecast.expectedPeakPrice - forecast.currentPrice) /
+                        Math.max(forecast.currentPrice, 1)) *
+                      100
+                    ).toFixed(1)}
+                    %)
                   </span>
                 </div>
               </div>

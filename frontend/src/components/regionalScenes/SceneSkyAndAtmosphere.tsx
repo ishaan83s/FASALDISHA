@@ -34,8 +34,9 @@ export const SceneSkyAndAtmosphere: React.FC<SceneSkyAndAtmosphereProps> = ({
   const uid = useId();
   const skyGradId = `sky-${uid}`;
   const glowGradId = `glow-${uid}`;
+  const isUnavailable = atmosphere.mode === 'unavailable';
   const isStormOrRain = atmosphere.mode === 'rainy' || atmosphere.mode === 'thunderstorm';
-  const cloudOpacity = atmosphere.mode === 'cloudy' ? 0.94 : isStormOrRain ? 0.88 : 0.86;
+  const cloudOpacity = isUnavailable ? 0 : atmosphere.mode === 'cloudy' ? 0.94 : isStormOrRain ? 0.88 : 0.86;
 
   return (
     <g>
@@ -55,8 +56,16 @@ export const SceneSkyAndAtmosphere: React.FC<SceneSkyAndAtmosphereProps> = ({
       {/* Painterly Sky Gradient */}
       <rect x="0" y="0" width="1200" height="420" fill={`url(#${skyGradId})`} />
 
+      {/* Neutral Atmospheric Mist Band when weather telemetry is unavailable */}
+      {isUnavailable && (
+        <g opacity="0.22" fill={palette.cloudFill}>
+          <rect x="0" y="130" width="1200" height="28" rx="14" />
+          <rect x="0" y="180" width="1200" height="22" rx="11" opacity="0.7" />
+        </g>
+      )}
+
       {/* Stars when Open-Meteo reports nighttime */}
-      {atmosphere.isNight && (
+      {atmosphere.isNight && !isUnavailable && (
         <g>
           {NIGHT_STARS.map((star, idx) => (
             <circle
@@ -72,7 +81,7 @@ export const SceneSkyAndAtmosphere: React.FC<SceneSkyAndAtmosphereProps> = ({
       )}
 
       {/* Sun or Moon */}
-      {!isStormOrRain && (
+      {!isStormOrRain && !isUnavailable && (
         <g>
           <circle
             cx={celestialX}

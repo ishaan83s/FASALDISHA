@@ -64,6 +64,7 @@ const RISK_MAP: Record<RiskLevel | string, { en: string; hi: string }> = {
   MODERATE: { en: 'MODERATE RISK', hi: 'मध्यम जोखिम' },
   HIGH: { en: 'HIGH RISK', hi: 'उच्च जोखिम' },
   CRITICAL: { en: 'CRITICAL RISK', hi: 'अत्यधिक जोखिम' },
+  UNAVAILABLE: { en: 'UNAVAILABLE', hi: 'अनुपलब्ध' },
 };
 
 // Known Demand Levels
@@ -218,6 +219,11 @@ export function getLocalizedDecisionTitle(
   const safeMandi = mandiName || (lang === 'hi' ? 'सुझाई गई मंडी' : 'Recommended Mandi');
   const safeCrop = translateCrop(cropName, lang);
 
+  if (rec === 'UNAVAILABLE') {
+    return lang === 'hi'
+      ? `सिफ़ारिश और शुद्ध आय अनुमान अनुपलब्ध`
+      : `Recommendation & Take-Home Estimates Unavailable`;
+  }
   if (isRiskOverride || rec === 'SELL_EARLY_DUE_TO_RISK') {
     return lang === 'hi'
       ? `${safeMandi} में जल्दी बेचें`
@@ -282,6 +288,9 @@ export function getLocalizedDecisionReason(
   const safeMandi = mandiName || 'सुझाई गई मंडी';
   const safeCrop = translateCrop(cropName, lang);
 
+  if (rec === 'UNAVAILABLE') {
+    return `सामान्य विश्लेषण मोड में सत्यापित लाइव AGMARKNET मंडी भाव उपलब्ध न होने के कारण बिक्री/प्रतीक्षा सलाह और शुद्ध लाभ रैंकिंग रोकी गई है।`;
+  }
   if (isRiskOverride || rec === 'SELL_EARLY_DUE_TO_RISK') {
     return `खराब मौसम और फसल की शेल्फ-लाइफ के जोखिम को देखते हुए, माल खराब होने से पहले ${safeMandi} में तत्काल बिक्री सबसे सुरक्षित विकल्प है।`;
   }

@@ -8,20 +8,36 @@
  */
 import React, { useId } from 'react';
 import type { FarmerContext, WeatherSignal } from '../types';
-import { useLiveWeather } from '../hooks/useLiveWeather';
+import { UNAVAILABLE_WEATHER_FALLBACK, useLiveWeather } from '../hooks/useLiveWeather';
 import { useLanguage } from '../i18n';
-import { CloudRain, Sun, AlertTriangle, Droplets, Wind, Radio } from 'lucide-react';
+import { CloudOff, CloudRain, Sun, AlertTriangle, Droplets, Wind, Radio } from 'lucide-react';
 import styles from './WeatherImpactCard.module.css';
 
-type WeatherVisualCondition = 'sunny' | 'partly-cloudy' | 'cloudy' | 'rain' | 'storm';
+type WeatherVisualCondition =
+  | 'sunny'
+  | 'partly-cloudy'
+  | 'cloudy'
+  | 'rain'
+  | 'storm'
+  | 'unavailable';
 
 interface WeatherImpactCardProps {
   weather: WeatherSignal;
   commodityName: string;
   farmerContext?: FarmerContext;
+  sharedLiveWeather?: WeatherSignal | null;
+  isLoadingWeather?: boolean;
 }
 
 function getWeatherVisualCondition(weather: WeatherSignal): WeatherVisualCondition {
+  if (
+    weather.status === 'UNAVAILABLE' ||
+    weather.classification === 'UNAVAILABLE' ||
+    weather.impactLevel === 'UNAVAILABLE'
+  ) {
+    return 'unavailable';
+  }
+
   const code = weather.weatherCode;
   if (typeof code === 'number') {
     if (code === 0 || code === 1) return 'sunny';
@@ -49,10 +65,6 @@ function getWeatherVisualCondition(weather: WeatherSignal): WeatherVisualConditi
   }
 
   if (/CLOUD|OVERCAST|FOG|MIST|HAZE/.test(combinedEventText)) {
-    return 'cloudy';
-  }
-
-  if (weather.status === 'UNAVAILABLE') {
     return 'cloudy';
   }
 
@@ -99,10 +111,33 @@ function translateWmoCondition(
     if (weatherCode >= 80 && weatherCode <= 81) return conditions.showers;
     if (weatherCode >= 95) return conditions.thunderstorm;
   }
-  return fallbackLabel || conditions.clearSky;
+  return fallbackLabel || '';
 }
 
 const WeatherConditionGraphic: React.FC<{ condition: WeatherVisualCondition }> = ({ condition }) => {
+  if (condition === 'unavailable') {
+    return (
+      <svg
+        preserveAspectRatio="xMidYMid meet"
+        role="img"
+        aria-hidden="true"
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 64 64"
+      >
+        <circle cx="32" cy="32" r="21" fill="rgba(226, 232, 240, 0.16)" stroke="#cbd5e1" strokeWidth="2.5" strokeDasharray="4 4" />
+        <path
+          fill="none"
+          stroke="#e2e8f0"
+          strokeWidth="3"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          d="M21 38h21a7 7 0 0 0 1-13.9A9.5 9.5 0 0 0 24.4 22 6.5 6.5 0 0 0 21 38Z"
+        />
+        <line x1="18" y1="45" x2="46" y2="17" stroke="#fca5a5" strokeWidth="3" strokeLinecap="round" />
+      </svg>
+    );
+  }
+
   if (condition === 'sunny') {
     return (
       <svg
@@ -185,7 +220,7 @@ const WeatherConditionGraphic: React.FC<{ condition: WeatherVisualCondition }> =
           />
           <path
             fill="#b6c1d1"
-            d="M43.5 49.5H16c-3.6 0-6.5-2.9-6.5-6.5 0-.8.2-1.6.5-2.4.7 2.8 3.2 4.9 6.2 4.9h27.3c3.9 0 7-3.1 7-7 0-3.1-2-5.8-4.9-6.7.3-1 .4-2 .4-3.1 3.9 1.1 6.7 4.7 6.7 8.9 0 5.1-4.1 9.2-9.2 9.2z"
+            d="M43.5 49.5H16c-3.6 0-6.5-2.9-6.5-6.5 0-.8.2-1.6.5-2.4.7 2.8 3.2 4.9 6.2 4.9h27.3c3.9 0 7-3.1 7-7 0-3-2-5.8-4.9-6.7.3-1 .4-2 .4-3.1 3.9 1.1 6.7 4.7 6.7 8.9 0 5.1-4.1 9.2-9.2 9.2z"
           />
         </g>
       </svg>
@@ -274,6 +309,8 @@ export const WeatherImpactCard: React.FC<WeatherImpactCardProps> = ({
   weather,
   commodityName,
   farmerContext,
+  sharedLiveWeather,
+  isLoadingWeather,
 }) => {
   const {
     t,
@@ -285,15 +322,48 @@ export const WeatherImpactCard: React.FC<WeatherImpactCardProps> = ({
   const gradientId = useId();
   const stateId = farmerContext?.stateId;
   const districtId = farmerContext?.districtId;
-  const { liveWeather, isLoading: isLoadingLive } = useLiveWeather(farmerContext);
-  const activeWeather = liveWeather ?? weather;
+
+  // Use shared dashboard state when provided; otherwise fetch deduplicated live weather standalone
+  const shouldFetchStandalone = sharedLiveWeather === undefined;
+  const standalone = useLiveWeather(
+    shouldFetchStandalone ? farmerContext : undefined,
+    shouldFetchStandalone ? weather : undefined
+  );
+
+  const rawResolvedWeather =
+    sharedLiveWeather !== undefined ? sharedLiveWeather : standalone.liveWeather ?? weather;
+  const isLoadingLive =
+    isLoadingWeather !== undefined ? isLoadingWeather : standalone.isLoading;
+
+  // Guard against seeded fallback masquerading as live weather
+  const activeWeather: WeatherSignal =
+    rawResolvedWeather && rawResolvedWeather.classification !== 'SEEDED'
+      ? rawResolvedWeather
+      : isLoadingLive
+        ? rawResolvedWeather || UNAVAILABLE_WEATHER_FALLBACK
+        : UNAVAILABLE_WEATHER_FALLBACK;
+
+  const isUnavailable =
+    activeWeather.status === 'UNAVAILABLE' ||
+    activeWeather.classification === 'UNAVAILABLE' ||
+    activeWeather.impactLevel === 'UNAVAILABLE';
+
   const events = activeWeather.events || [];
   const hasSevereWeather =
-    activeWeather.impactLevel === 'HIGH' || activeWeather.impactLevel === 'CRITICAL';
-  const hasModerateWeather = activeWeather.impactLevel === 'MODERATE';
+    !isUnavailable &&
+    (activeWeather.impactLevel === 'HIGH' || activeWeather.impactLevel === 'CRITICAL');
+  const hasModerateWeather = !isUnavailable && activeWeather.impactLevel === 'MODERATE';
   const visualCondition = getWeatherVisualCondition(activeWeather);
 
   const getImpactBadge = () => {
+    if (isUnavailable) {
+      return {
+        label: t('weather.unavailableStatusBadge'),
+        badgeClass: styles.impactBadgeUnavailable,
+        icon: <CloudOff className="w-3.5 h-3.5 text-slate-200 flex-shrink-0" aria-hidden="true" />,
+        advice: t('weather.unavailableDesc'),
+      };
+    }
     if (hasSevereWeather) {
       return {
         label: t('weather.highImpactBadge'),
@@ -319,30 +389,34 @@ export const WeatherImpactCard: React.FC<WeatherImpactCardProps> = ({
   };
 
   const badge = getImpactBadge();
-  const hasLiveTemp = typeof activeWeather.temperatureC === 'number';
+  const hasLiveTemp = !isUnavailable && typeof activeWeather.temperatureC === 'number';
   const hasRange =
-    typeof activeWeather.tempMaxC === 'number' && typeof activeWeather.tempMinC === 'number';
+    !isUnavailable &&
+    typeof activeWeather.tempMaxC === 'number' &&
+    typeof activeWeather.tempMinC === 'number';
   const formattedLocation =
     districtId && stateId
       ? `${translateDistrict(districtId)}, ${translateState(stateId)}`
       : activeWeather.locationName || null;
-  const conditionText = translateWmoCondition(
-    activeWeather.weatherCode,
-    activeWeather.conditionLabel,
-    t('weather.conditions') as unknown as {
-      clearSky: string;
-      mainlyClear: string;
-      partlyCloudy: string;
-      overcast: string;
-      fog: string;
-      drizzle: string;
-      rain: string;
-      heavyRain: string;
-      snow: string;
-      showers: string;
-      thunderstorm: string;
-    }
-  );
+  const conditionText = !isUnavailable
+    ? translateWmoCondition(
+        activeWeather.weatherCode,
+        activeWeather.conditionLabel,
+        t('weather.conditions') as unknown as {
+          clearSky: string;
+          mainlyClear: string;
+          partlyCloudy: string;
+          overcast: string;
+          fog: string;
+          drizzle: string;
+          rain: string;
+          heavyRain: string;
+          snow: string;
+          showers: string;
+          thunderstorm: string;
+        }
+      )
+    : '';
 
   return (
     <article className={styles.card}>
@@ -368,8 +442,8 @@ export const WeatherImpactCard: React.FC<WeatherImpactCardProps> = ({
             x1="0"
             id={gradientId}
           >
-            <stop stopColor="#5936B4" />
-            <stop stopColor="#362A84" offset="1" />
+            <stop stopColor={isUnavailable ? '#475569' : '#5936B4'} />
+            <stop stopColor={isUnavailable ? '#1e293b' : '#362A84'} offset="1" />
           </linearGradient>
         </defs>
       </svg>
@@ -391,7 +465,9 @@ export const WeatherImpactCard: React.FC<WeatherImpactCardProps> = ({
           </span>
         </div>
         <hgroup className={styles.titleGroup}>
-          <h3 className={`${styles.title} font-heading`}>{t('weather.title')}</h3>
+          <h3 className={`${styles.title} font-heading`}>
+            {isUnavailable ? t('weather.unavailableTitle') : t('weather.title')}
+          </h3>
           <p className={styles.subtitle}>
             {isLoadingLive && !hasLiveTemp ? t('weather.loadingLive') : t('weather.subtitle')}
           </p>
@@ -399,7 +475,7 @@ export const WeatherImpactCard: React.FC<WeatherImpactCardProps> = ({
       </header>
 
       {/* Live Open-Meteo Telemetry Row */}
-      {(hasLiveTemp || formattedLocation) && (
+      {(hasLiveTemp || (!isUnavailable && formattedLocation)) && (
         <div className={styles.liveSummary}>
           <div className={styles.liveSummaryLeft}>
             {hasRange && (
@@ -438,7 +514,7 @@ export const WeatherImpactCard: React.FC<WeatherImpactCardProps> = ({
                 )}
             </div>
           </div>
-          {hasLiveTemp && <p className={styles.liveSummaryRight}>{conditionText}</p>}
+          {conditionText && <p className={styles.liveSummaryRight}>{conditionText}</p>}
         </div>
       )}
 
@@ -449,7 +525,7 @@ export const WeatherImpactCard: React.FC<WeatherImpactCardProps> = ({
       </div>
 
       {/* Event Details / Live Source Provenance */}
-      {events.length > 0 ? (
+      {!isUnavailable && events.length > 0 ? (
         <div className={styles.eventsList}>
           {events.map((evt, idx) => (
             <div key={idx} className={styles.info}>
@@ -472,7 +548,11 @@ export const WeatherImpactCard: React.FC<WeatherImpactCardProps> = ({
       ) : (
         <div className={styles.info}>
           <div className={styles.infoLeft}>
-            <Radio className="w-3.5 h-3.5 text-emerald-300 flex-shrink-0 mt-0.5" aria-hidden="true" />
+            {isUnavailable ? (
+              <CloudOff className="w-3.5 h-3.5 text-slate-300 flex-shrink-0 mt-0.5" aria-hidden="true" />
+            ) : (
+              <Radio className="w-3.5 h-3.5 text-emerald-300 flex-shrink-0 mt-0.5" aria-hidden="true" />
+            )}
             <span className={styles.infoLeftText}>
               {activeWeather.classification === 'REAL' ||
               activeWeather.classification === 'CACHED_REAL'

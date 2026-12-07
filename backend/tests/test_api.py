@@ -109,7 +109,7 @@ def test_crops_compatibility_endpoint():
 
 
 def test_canonical_analysis_run_success():
-    """Test 4: POST /analysis/run produces a frozen AnalysisResult with multi-mandi ranking."""
+    """Test 4: POST /analysis/run in explicit demoMode produces a frozen legacy AnalysisResult with multi-mandi ranking."""
     payload = {
         "stateId": "maharashtra",
         "districtId": "pune",
@@ -119,6 +119,7 @@ def test_canonical_analysis_run_success():
         "quantityQuintals": 20,
         "radiusKm": 100,
         "transportRatePerQuintalPerKm": 2.5,
+        "demoMode": True,
     }
     response = client.post("/analysis/run", json=payload)
     assert response.status_code == 200
@@ -184,7 +185,7 @@ def test_invalid_analysis_request_handling():
 
 
 def test_cross_boundary_mandi_discovery():
-    """Test 6: Nearby discovery finds cross-district mandis when radius is sufficient."""
+    """Test 6: Nearby discovery finds cross-district mandis when radius is sufficient (explicit demoMode)."""
     # From Pune (lat 18.52, lon 73.85), 120km radius includes Ahmednagar (APMC Shrigonda / APMC Ahmednagar)
     payload = {
         "stateId": "maharashtra",
@@ -194,6 +195,7 @@ def test_cross_boundary_mandi_discovery():
         "commodityId": "onion",
         "quantityQuintals": 15,
         "radiusKm": 150,
+        "demoMode": True,
     }
     response = client.post("/analysis/run", json=payload)
     assert response.status_code == 200
@@ -206,7 +208,7 @@ def test_cross_boundary_mandi_discovery():
 
 
 def test_perishable_vs_non_perishable_segregation():
-    """Test 7: Group-wise crop segregation (Tomato vs Wheat) affects perishability class & risk."""
+    """Test 7: Group-wise crop segregation (Tomato vs Wheat) affects perishability class & risk (explicit demoMode)."""
     # Tomato (Highly Perishable)
     res_tomato = client.post("/analysis/run", json={
         "stateId": "rajasthan",
@@ -216,6 +218,7 @@ def test_perishable_vs_non_perishable_segregation():
         "commodityId": "tomato",
         "quantityQuintals": 10,
         "radiusKm": 100,
+        "demoMode": True,
     })
     assert res_tomato.status_code == 200
     tomato_data = res_tomato.json()["data"]
@@ -230,6 +233,7 @@ def test_perishable_vs_non_perishable_segregation():
         "commodityId": "wheat",
         "quantityQuintals": 50,
         "radiusKm": 100,
+        "demoMode": True,
     })
     assert res_wheat.status_code == 200
     wheat_data = res_wheat.json()["data"]
@@ -237,7 +241,7 @@ def test_perishable_vs_non_perishable_segregation():
 
 
 def test_seeded_risk_override_demonstration():
-    """Test 8: Seeded weather event in Pune produces a deterministic risk override in the decision."""
+    """Test 8: Seeded weather event in Pune produces a deterministic risk override in explicit demoMode."""
     payload = {
         "stateId": "maharashtra",
         "districtId": "pune",
@@ -246,6 +250,7 @@ def test_seeded_risk_override_demonstration():
         "commodityId": "onion",
         "quantityQuintals": 25,
         "radiusKm": 100,
+        "demoMode": True,
     }
     response = client.post("/analysis/run", json=payload)
     assert response.status_code == 200
@@ -341,7 +346,7 @@ def test_invalid_coordinate_range_rejection():
 
 
 def test_consistent_manual_district_selection_pipeline():
-    """Test 13: Manually selecting Kota, Rajasthan coordinates searches Kota region and does not leak Pune seeded weather."""
+    """Test 13: Manually selecting Kota, Rajasthan coordinates in explicit demoMode searches Kota region without Pune weather."""
     payload = {
         "stateId": "rajasthan",
         "districtId": "kota",
@@ -350,6 +355,7 @@ def test_consistent_manual_district_selection_pipeline():
         "commodityId": "wheat",
         "quantityQuintals": 50,
         "radiusKm": 100,
+        "demoMode": True,
     }
     response = client.post("/analysis/run", json=payload)
     assert response.status_code == 200
@@ -401,6 +407,7 @@ def test_live_open_meteo_weather_endpoint(monkeypatch):
                     "rain": 0.0,
                     "weather_code": 0,
                     "wind_speed_10m": 4.0,
+                    "is_day": 1,
                 },
                 "daily": {
                     "time": ["2026-12-06"],
@@ -427,6 +434,7 @@ def test_live_open_meteo_weather_endpoint(monkeypatch):
     assert w["tempMinC"] == 19.4
     assert w["weatherCode"] == 0
     assert w["conditionLabel"] == "Clear Sky"
+    assert w["isDay"] is True
     assert w["locationName"] == "Pune, Maharashtra"
     assert w["sourceLabel"] == "Open-Meteo Live Forecast API"
 
@@ -434,6 +442,95 @@ def test_live_open_meteo_weather_endpoint(monkeypatch):
     res_cached = client.get("/weather/live?latitude=18.52&longitude=73.85&stateId=maharashtra&districtId=pune")
     assert res_cached.status_code == 200
     assert res_cached.json()["data"]["classification"] == "CACHED_REAL"
+    weather_service._weather_cache.clear()
+
+
+def test_weather_unavailable_when_open_meteo_fails(monkeypatch):
+    """Test 16: Open-Meteo failure returns explicit UNAVAILABLE weather without seeded or sunny fallback."""
+    import httpx
+    from app.services import weather_service
+
+    weather_service._weather_cache.clear()
+
+    def raise_timeout(*args, **kwargs):
+        raise httpx.ConnectTimeout("Simulated Open-Meteo timeout")
+
+    monkeypatch.setattr(weather_service.httpx, "get", raise_timeout)
+
+    # /weather/live must return explicit UNAVAILABLE and null telemetry
+    live_res = client.get("/weather/live?latitude=18.52&longitude=73.85&stateId=maharashtra&districtId=pune")
+    assert live_res.status_code == 200
+    lw = live_res.json()["data"]
+    assert lw["status"] == "UNAVAILABLE"
+    assert lw["classification"] == "UNAVAILABLE"
+    assert lw["impactLevel"] == "UNAVAILABLE"
+    assert lw["temperatureC"] is None
+    assert lw["humidityPercent"] is None
+    assert lw["windSpeedKmh"] is None
+    assert lw["precipitationMm"] is None
+    assert lw["isDay"] is None
+
+    # Normal mode POST /analysis/run (demoMode=False) must NOT fall back to Pune SEEDED demo weather
+    analysis_res = client.post(
+        "/analysis/run",
+        json={
+            "stateId": "maharashtra",
+            "districtId": "pune",
+            "latitude": 18.52,
+            "longitude": 73.85,
+            "commodityId": "onion",
+            "quantityQuintals": 20,
+            "radiusKm": 100,
+            "demoMode": False,
+        },
+    )
+    assert analysis_res.status_code == 200
+    data = analysis_res.json()["data"]
+    assert data["demoMode"] is False
+    assert data["weather"]["status"] == "UNAVAILABLE"
+    assert data["weather"]["classification"] == "UNAVAILABLE"
+    assert data["weather"]["impactLevel"] == "UNAVAILABLE"
+    assert data["livePriceComparison"] is not None
+    weather_service._weather_cache.clear()
+
+
+def test_weather_missing_telemetry_not_fabricated_as_zero(monkeypatch):
+    """Test 17: Missing Open-Meteo fields stay None rather than fabricating 0.0 values."""
+    from app.services import weather_service
+
+    weather_service._weather_cache.clear()
+
+    class PartialResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "current": {
+                    "time": "2026-12-07T17:00",
+                    "temperature_2m": 27.4,
+                    "weather_code": 2,
+                    "is_day": 0,
+                },
+                "daily": {},
+            }
+
+    monkeypatch.setattr(weather_service.httpx, "get", lambda *args, **kwargs: PartialResponse())
+
+    res = client.get("/weather/live?latitude=26.91&longitude=75.79&stateId=rajasthan&districtId=jaipur")
+    assert res.status_code == 200
+    w = res.json()["data"]
+    assert w["status"] == "ACTIVE"
+    assert w["classification"] == "REAL"
+    assert w["temperatureC"] == 27.4
+    assert w["weatherCode"] == 2
+    assert w["conditionLabel"] == "Partly Cloudy"
+    assert w["isDay"] is False
+    assert w["humidityPercent"] is None
+    assert w["windSpeedKmh"] is None
+    assert w["precipitationMm"] is None
+    assert w["tempMaxC"] is None
+    assert w["tempMinC"] is None
     weather_service._weather_cache.clear()
 
 

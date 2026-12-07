@@ -12,6 +12,7 @@ from app.schemas.analysis import (
     SearchMetadata,
     DataProvenance,
     CandidateMandi,
+    LiveQuoteFreshness,
 )
 from app.schemas.common import DataClassification
 from app.services.geography_service import GeographyService
@@ -105,16 +106,7 @@ class AnalysisService:
             db=db,
         )
 
-        cross_boundary = any(
-            (m.district_id != request.district_id.lower().strip() or m.state_id != request.state_id.lower().strip())
-            for m, _ in nearby_matches
-        )
-
-        search_meta = SearchMetadata(
-            candidate_count=len(nearby_matches),
-            search_status="OK" if nearby_matches else "NO_ELIGIBLE_MANDI_IN_RADIUS",
-            cross_boundary_candidates_included=cross_boundary,
-        )
+        demo_mode = bool(request.demo_mode)
 
         # Farmer context
         farmer_context = FarmerContext(
@@ -133,96 +125,141 @@ class AnalysisService:
             state_id=request.state_id,
             district_id=request.district_id,
             db=db,
+            demo_mode=demo_mode,
         )
 
-        # Gather per-mandi raw candidates
-        raw_candidates: List[Dict[str, Any]] = []
-        for mandi_model, dist_km in nearby_matches:
-            mandi_schema = MandiService.to_schema(mandi_model)
-            current_price, price_class = MarketDataService.get_latest_price(
-                mandi_id=mandi_model.mandi_id,
-                commodity_id=request.commodity_id,
-                db=db,
-            )
-            forecast = ForecastService.get_forecast(
-                commodity_id=request.commodity_id,
-                mandi_id=mandi_model.mandi_id,
-                current_price_override=current_price,
-                state_id=mandi_model.state_id,
-                district_id=mandi_model.district_id,
-            )
-            transport_per_q, total_transport = TransportService.calculate_transport(
-                distance_km=dist_km,
-                quantity_quintals=request.quantity_quintals,
-                custom_rate=request.transport_rate_per_quintal_per_km,
-            )
-            buyer_sig = BuyerService.get_buyer_signal(
-                mandi_id=mandi_model.mandi_id,
-                commodity_id=request.commodity_id,
-                db=db,
-            )
-            mandi_weather = WeatherService.get_weather_signal(
-                latitude=mandi_model.latitude,
-                longitude=mandi_model.longitude,
-                state_id=mandi_model.state_id,
-                district_id=mandi_model.district_id,
-                db=db,
-            )
-            risk_score, risk_lvl, _ = RiskService.calculate_mandi_risk(
-                weather_signal=mandi_weather,
-                distance_km=dist_km,
-                perishability_class=commodity.perishability_class,
-                forecast_confidence=forecast.forecast_confidence,
-                forecast=forecast,
-            )
-
-            raw_candidates.append({
-                "mandi": mandi_schema,
-                "distance_km": dist_km,
-                "current_price": current_price,
-                "forecast": forecast,
-                "transport_cost_per_quintal": transport_per_q,
-                "total_transport_cost": total_transport,
-                "buyer_signal": buyer_sig,
-                "weather_impact": mandi_weather,
-                "risk_score": risk_score,
-                "risk_level": risk_lvl,
-            })
-
-        # Step 4: Process Economics & Multi-Criteria Ranking
-        ranked_candis = RankingService.process_and_rank_candidates(
-            raw_candidates=raw_candidates,
+        # Step 3b: Strict Live Spot Price Comparison (excludes seeded demo rows & hardcoded fallback)
+        live_price_comparison = MarketDataService.build_live_price_comparison(
+            commodity=commodity,
+            nearby_matches=nearby_matches,
             quantity_quintals=request.quantity_quintals,
+            db=db,
         )
 
-        # Step 5: Resolve Local Mandi
+        has_live_quotes = any(
+            obs.freshness != LiveQuoteFreshness.UNAVAILABLE
+            for obs in live_price_comparison.observations
+        )
+
+        # Entire legacy recommendation pipeline (forecasts, synthetic buyers, transport net return,
+        # multi-factor ranking) is gated behind explicit demo_mode=True.
+        raw_candidates: List[Dict[str, Any]] = []
+        ranked_candis: List[CandidateMandi] = []
+        if demo_mode:
+            for mandi_model, dist_km in nearby_matches:
+                mandi_schema = MandiService.to_schema(mandi_model)
+                current_price, price_class = MarketDataService.get_latest_price(
+                    mandi_id=mandi_model.mandi_id,
+                    commodity_id=request.commodity_id,
+                    db=db,
+                    allow_seeded_baseline=True,
+                )
+                if current_price is None:
+                    continue
+                forecast = ForecastService.get_forecast(
+                    commodity_id=request.commodity_id,
+                    mandi_id=mandi_model.mandi_id,
+                    current_price_override=current_price,
+                    state_id=mandi_model.state_id,
+                    district_id=mandi_model.district_id,
+                )
+                transport_per_q, total_transport = TransportService.calculate_transport(
+                    distance_km=dist_km,
+                    quantity_quintals=request.quantity_quintals,
+                    custom_rate=request.transport_rate_per_quintal_per_km,
+                )
+                buyer_sig = BuyerService.get_buyer_signal(
+                    mandi_id=mandi_model.mandi_id,
+                    commodity_id=request.commodity_id,
+                    db=db,
+                )
+                mandi_weather = WeatherService.get_weather_signal(
+                    latitude=mandi_model.latitude,
+                    longitude=mandi_model.longitude,
+                    state_id=mandi_model.state_id,
+                    district_id=mandi_model.district_id,
+                    db=db,
+                    demo_mode=demo_mode,
+                )
+                risk_score, risk_lvl, _ = RiskService.calculate_mandi_risk(
+                    weather_signal=mandi_weather,
+                    distance_km=dist_km,
+                    perishability_class=commodity.perishability_class,
+                    forecast_confidence=forecast.forecast_confidence,
+                    forecast=forecast,
+                )
+
+                raw_candidates.append({
+                    "mandi": mandi_schema,
+                    "distance_km": dist_km,
+                    "current_price": current_price,
+                    "price_classification": price_class.value,
+                    "forecast": forecast,
+                    "transport_cost_per_quintal": transport_per_q,
+                    "total_transport_cost": total_transport,
+                    "buyer_signal": buyer_sig,
+                    "weather_impact": mandi_weather,
+                    "risk_score": risk_score,
+                    "risk_level": risk_lvl,
+                })
+
+            # Step 4: Process Economics & Multi-Criteria Ranking (Demo Mode only)
+            ranked_candis = RankingService.process_and_rank_candidates(
+                raw_candidates=raw_candidates,
+                quantity_quintals=request.quantity_quintals,
+            )
+
+        cross_boundary = any(
+            (c.mandi.district_id != request.district_id.lower().strip() or c.mandi.state_id != request.state_id.lower().strip())
+            for c in ranked_candis
+        )
+        if not nearby_matches:
+            search_status = "NO_ELIGIBLE_MANDI_IN_RADIUS"
+        elif not demo_mode:
+            search_status = "LIVE_QUOTES_ONLY" if has_live_quotes else "LIVE_PRICES_UNAVAILABLE"
+        elif not ranked_candis:
+            search_status = "LIVE_PRICES_UNAVAILABLE"
+        else:
+            search_status = "OK"
+
+        search_meta = SearchMetadata(
+            candidate_count=len(ranked_candis),
+            search_status=search_status,
+            cross_boundary_candidates_included=cross_boundary,
+        )
+
+        # Step 5: Resolve Local Mandi (only populated when ranked demo candidates exist)
         local_mandi_schema = None
         local_candidate = None
-        if nearby_matches:
-            # find candidate with lowest distance
-            closest = min(ranked_candis, key=lambda c: c.distance_km) if ranked_candis else None
-            if closest:
-                local_mandi_schema = closest.mandi
-                local_candidate = closest
+        if ranked_candis:
+            closest = min(ranked_candis, key=lambda c: c.distance_km)
+            local_mandi_schema = closest.mandi
+            local_candidate = closest
 
-        # Primary forecast to expose at top-level
-        top_forecast = (
-            ranked_candis[0].forecast
-            if ranked_candis
-            else ForecastService.get_forecast(
-                commodity_id=request.commodity_id,
-                state_id=request.state_id,
-                district_id=request.district_id,
-            )
-        )
+        # Legacy forecast only exposed in Demo Mode
+        top_forecast = ranked_candis[0].forecast if (demo_mode and ranked_candis) else None
 
         # Step 6: Origin Risk Summary
-        risk_summary = RiskService.build_risk_summary(
-            weather_signal=origin_weather,
-            perishability_class=commodity.perishability_class,
-            forecast_confidence=top_forecast.forecast_confidence,
-            forecast=top_forecast,
-        )
+        if top_forecast is not None:
+            risk_summary = RiskService.build_risk_summary(
+                weather_signal=origin_weather,
+                perishability_class=commodity.perishability_class,
+                forecast_confidence=top_forecast.forecast_confidence,
+                forecast=top_forecast,
+            )
+        else:
+            risk_summary = RiskService.build_risk_summary(
+                weather_signal=origin_weather,
+                perishability_class=commodity.perishability_class,
+                forecast_confidence=0.0,
+                forecast=None,
+            )
+            risk_summary.data_completeness = 0.0 if not has_live_quotes else 1.0
+            risk_summary.risk_factors = [
+                f for f in risk_summary.risk_factors if not f.startswith("Model uncertainty penalty")
+            ]
+            if not has_live_quotes:
+                risk_summary.risk_factors.append("Live market price baseline unavailable")
 
         # Step 7: Evaluate Explainable Decision
         decision_out = DecisionEngine.evaluate_decision(
@@ -230,6 +267,10 @@ class AnalysisService:
             local_mandi=local_candidate,
             ranked_candidates=ranked_candis,
             risk_summary=risk_summary,
+            no_eligible_mandis_in_radius=(len(nearby_matches) == 0),
+            refresh_failed=(live_price_comparison.refresh_status.status == "FAILED"),
+            demo_mode=demo_mode,
+            has_live_quotes=has_live_quotes,
         )
 
         # Step 8: Assemble Provenance Metadata
@@ -238,12 +279,19 @@ class AnalysisService:
                 "supportedStates": ["Rajasthan", "Gujarat", "Maharashtra"],
                 "activeCommodity": commodity.commodity_name,
                 "radiusKm": request.radius_km,
+                "eligibleMandisInRadius": len(nearby_matches),
                 "candidatesFound": len(ranked_candis),
+                "analysisMode": "DEMO" if demo_mode else "LIVE",
+                "livePriceComparisonAvailable": live_price_comparison.comparison_available,
+                "liveComparableMandis": live_price_comparison.comparable_mandi_count,
             },
-            buyer_data_classification=DataClassification.SYNTHETIC,
+            buyer_data_classification=(
+                DataClassification.SYNTHETIC if ranked_candis else DataClassification.UNAVAILABLE
+            ),
         )
 
         return AnalysisResult(
+            demo_mode=demo_mode,
             commodity=commodity,
             farmer_context=farmer_context,
             search=search_meta,
@@ -254,4 +302,5 @@ class AnalysisService:
             nearby_mandis=ranked_candis,
             data_provenance=provenance,
             decision=decision_out,
+            live_price_comparison=live_price_comparison,
         )

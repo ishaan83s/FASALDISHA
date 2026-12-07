@@ -1,10 +1,29 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FarmerContext, WeatherSignal } from '../types';
 import { apiClient } from '../api/client';
 
-const liveWeatherRequestCache = new Map<string, Promise<WeatherSignal | null>>();
+const liveWeatherRequestCache = new Map<string, Promise<WeatherSignal>>();
 const liveWeatherValueCache = new Map<string, { data: WeatherSignal; expiresAt: number }>();
 const CLIENT_TTL_MS = 5 * 60 * 1000; // 5 minutes
+
+export const UNAVAILABLE_WEATHER_FALLBACK: WeatherSignal = {
+  status: 'UNAVAILABLE',
+  impactLevel: 'UNAVAILABLE',
+  events: [],
+  classification: 'UNAVAILABLE',
+  sourceLabel: 'Open-Meteo Live Forecast API (Unavailable)',
+};
+
+function hasVerifiedOpenMeteoResponse(weather?: WeatherSignal | null): boolean {
+  if (!weather) return false;
+  if (weather.classification === 'REAL' || weather.classification === 'CACHED_REAL') {
+    return true;
+  }
+  return (
+    weather.classification === 'UNAVAILABLE' &&
+    weather.sourceLabel.toLowerCase().includes('open-meteo')
+  );
+}
 
 function fetchDeduplicatedLiveWeather(
   coordKey: string,
@@ -12,7 +31,7 @@ function fetchDeduplicatedLiveWeather(
   longitude: number,
   stateId?: string,
   districtId?: string
-): Promise<WeatherSignal | null> {
+): Promise<WeatherSignal> {
   const cached = liveWeatherValueCache.get(coordKey);
   if (cached && cached.expiresAt > Date.now()) {
     return Promise.resolve(cached.data);
@@ -32,7 +51,7 @@ function fetchDeduplicatedLiveWeather(
       });
       return res;
     })
-    .catch(() => null)
+    .catch(() => UNAVAILABLE_WEATHER_FALLBACK)
     .finally(() => {
       liveWeatherRequestCache.delete(coordKey);
     });
@@ -42,9 +61,14 @@ function fetchDeduplicatedLiveWeather(
 }
 
 /**
- * Fetches live Open-Meteo weather for farmer coordinates with deduplication and clean fallback.
+ * Shared dashboard-level live Open-Meteo weather hook.
+ * Reuses weather already fetched during POST /analysis/run when available,
+ * deduplicates concurrent requests, and prevents stale location overrides.
  */
-export function useLiveWeather(farmerContext?: FarmerContext) {
+export function useLiveWeather(
+  farmerContext?: FarmerContext,
+  initialWeather?: WeatherSignal | null
+) {
   const latitude = farmerContext?.latitude;
   const longitude = farmerContext?.longitude;
   const stateId = farmerContext?.stateId;
@@ -55,13 +79,22 @@ export function useLiveWeather(farmerContext?: FarmerContext) {
       ? `${latitude.toFixed(2)},${longitude.toFixed(2)},${stateId || ''},${districtId || ''}`
       : null;
 
+  const alreadyHasOpenMeteo = hasVerifiedOpenMeteoResponse(initialWeather);
+  const activeCoordRef = useRef<string | null>(coordKey);
+
   const [state, setState] = useState<{
     coordKey: string;
-    data: WeatherSignal | null;
+    data: WeatherSignal;
   } | null>(null);
 
   useEffect(() => {
-    if (typeof latitude !== 'number' || typeof longitude !== 'number' || !coordKey) {
+    activeCoordRef.current = coordKey;
+    if (
+      typeof latitude !== 'number' ||
+      typeof longitude !== 'number' ||
+      !coordKey ||
+      alreadyHasOpenMeteo
+    ) {
       return;
     }
 
@@ -69,7 +102,7 @@ export function useLiveWeather(farmerContext?: FarmerContext) {
 
     fetchDeduplicatedLiveWeather(coordKey, latitude, longitude, stateId, districtId).then(
       (res) => {
-        if (!cancelled) {
+        if (!cancelled && activeCoordRef.current === coordKey) {
           setState({ coordKey, data: res });
         }
       }
@@ -78,10 +111,18 @@ export function useLiveWeather(farmerContext?: FarmerContext) {
     return () => {
       cancelled = true;
     };
-  }, [latitude, longitude, stateId, districtId, coordKey]);
+  }, [latitude, longitude, stateId, districtId, coordKey, alreadyHasOpenMeteo]);
 
-  const liveWeather = coordKey && state?.coordKey === coordKey ? state.data : null;
-  const isLoading = Boolean(coordKey && state?.coordKey !== coordKey);
+  if (alreadyHasOpenMeteo && initialWeather) {
+    return {
+      liveWeather: initialWeather,
+      isLoading: false,
+    };
+  }
+
+  const liveWeather =
+    coordKey && state?.coordKey === coordKey ? state.data : null;
+  const isLoading = Boolean(coordKey && !alreadyHasOpenMeteo && state?.coordKey !== coordKey);
 
   return { liveWeather, isLoading };
 }

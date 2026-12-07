@@ -7,7 +7,12 @@ import type { WeatherSignal } from '../types';
 
 export type RegionalThemeId = 'maharashtra' | 'rajasthan' | 'gujarat' | 'india_default';
 
-export type WeatherAtmosphereMode = 'sunny' | 'cloudy' | 'rainy' | 'thunderstorm';
+export type WeatherAtmosphereMode =
+  | 'sunny'
+  | 'cloudy'
+  | 'rainy'
+  | 'thunderstorm'
+  | 'unavailable';
 
 export interface SkyPalette {
   skyTop: string;
@@ -42,9 +47,34 @@ export interface RegionalThemeConfig {
     rainy: SkyPalette;
     thunderstorm: SkyPalette;
     night: SkyPalette;
+    unavailable: SkyPalette;
   };
   districts: Record<string, DistrictLandscapeVariant>;
   defaultVariant: DistrictLandscapeVariant;
+}
+
+function createUnavailablePalette(
+  farRidge: string,
+  midLandscape: string,
+  nearField: string,
+  accent: string
+): SkyPalette {
+  return {
+    skyTop: '#2c3a4b',
+    skyMid: '#4c5d70',
+    skyBottom: '#8293a6',
+    celestialColor: '#cbd5e1',
+    celestialGlow: 'rgba(203, 213, 225, 0.12)',
+    cloudFill: '#cbd5e1',
+    cloudShadow: '#64748b',
+    farRidge,
+    midLandscape,
+    nearField,
+    accent,
+    scrimStart: 'rgba(15, 23, 34, 0.76)',
+    scrimMid: 'rgba(22, 32, 46, 0.5)',
+    scrimEnd: 'rgba(15, 23, 34, 0.62)',
+  };
 }
 
 export interface WeatherAtmosphere {
@@ -147,6 +177,7 @@ export const REGIONAL_THEMES: Record<RegionalThemeId, RegionalThemeConfig> = {
         scrimMid: 'rgba(8, 18, 36, 0.48)',
         scrimEnd: 'rgba(6, 14, 30, 0.6)',
       },
+      unavailable: createUnavailablePalette('#2b4539', '#294c38', '#1b3526', '#d97706'),
     },
     defaultVariant: {
       districtId: 'pune',
@@ -281,6 +312,7 @@ export const REGIONAL_THEMES: Record<RegionalThemeId, RegionalThemeConfig> = {
         scrimMid: 'rgba(14, 18, 38, 0.48)',
         scrimEnd: 'rgba(10, 12, 28, 0.6)',
       },
+      unavailable: createUnavailablePalette('#5e4637', '#73543d', '#4b3626', '#d97706'),
     },
     defaultVariant: {
       districtId: 'jaipur',
@@ -410,6 +442,7 @@ export const REGIONAL_THEMES: Record<RegionalThemeId, RegionalThemeConfig> = {
         scrimMid: 'rgba(10, 20, 40, 0.48)',
         scrimEnd: 'rgba(6, 14, 30, 0.6)',
       },
+      unavailable: createUnavailablePalette('#2a4d4e', '#695638', '#4a3c27', '#db2777'),
     },
     defaultVariant: {
       districtId: 'ahmedabad',
@@ -537,6 +570,7 @@ export const REGIONAL_THEMES: Record<RegionalThemeId, RegionalThemeConfig> = {
         scrimMid: 'rgba(8, 18, 34, 0.48)',
         scrimEnd: 'rgba(6, 12, 26, 0.6)',
       },
+      unavailable: createUnavailablePalette('#274738', '#2c533c', '#1a3827', '#ca8a04'),
     },
     defaultVariant: {
       districtId: 'default',
@@ -551,9 +585,14 @@ export const REGIONAL_THEMES: Record<RegionalThemeId, RegionalThemeConfig> = {
  * Derives environmental atmosphere from live Open-Meteo telemetry without fabricating missing fields.
  */
 export function resolveWeatherAtmosphere(weather?: WeatherSignal | null): WeatherAtmosphere {
-  if (!weather) {
+  if (
+    !weather ||
+    weather.status === 'UNAVAILABLE' ||
+    weather.classification === 'UNAVAILABLE' ||
+    weather.impactLevel === 'UNAVAILABLE'
+  ) {
     return {
-      mode: 'sunny',
+      mode: 'unavailable',
       isNight: false,
       isWindy: false,
       windSpeedFactor: 1,
@@ -597,6 +636,10 @@ export function resolveWeatherAtmosphere(weather?: WeatherSignal | null): Weathe
       mode = 'rainy';
     } else if (/CLOUD|FOG|OVERCAST|MIST/.test(eventText) || weather.impactLevel === 'MODERATE') {
       mode = 'cloudy';
+    } else if (!hasLiveTelemetry && weather.classification === 'SEEDED' && weather.impactLevel === 'LOW') {
+      mode = 'sunny';
+    } else if (!hasLiveTelemetry) {
+      mode = 'unavailable';
     }
   }
 

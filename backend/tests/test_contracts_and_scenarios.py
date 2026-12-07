@@ -10,7 +10,7 @@ client = TestClient(app)
 
 
 def test_dynamic_radius_filtering():
-    """Verify that search radius dynamically changes the candidate count."""
+    """Verify that search radius dynamically changes candidate count (explicit demoMode)."""
     base_payload = {
         "stateId": "maharashtra",
         "districtId": "pune",
@@ -18,6 +18,7 @@ def test_dynamic_radius_filtering():
         "longitude": 73.85,
         "commodityId": "onion",
         "quantityQuintals": 10,
+        "demoMode": True,
     }
 
     # Small radius (15 km) -> only very close mandis
@@ -35,7 +36,7 @@ def test_dynamic_radius_filtering():
 
 
 def test_transport_impact_on_comparative_economics():
-    """Verify that quantity and custom transport rate directly affect economics and ranking."""
+    """Verify that quantity and custom transport rate directly affect economics and ranking (explicit demoMode)."""
     base_payload = {
         "stateId": "maharashtra",
         "districtId": "pune",
@@ -44,6 +45,7 @@ def test_transport_impact_on_comparative_economics():
         "commodityId": "onion",
         "quantityQuintals": 20,
         "radiusKm": 100,
+        "demoMode": True,
     }
 
     # Standard rate (2.5 INR/q/km)
@@ -70,7 +72,7 @@ def test_transport_impact_on_comparative_economics():
 
 
 def test_buyer_signals_influence_and_synthetic_disclosure():
-    """Verify buyer signals contain active count, demand, and explicit SYNTHETIC classification."""
+    """Verify buyer signals contain active count, demand, and explicit SYNTHETIC disclosure (explicit demoMode)."""
     payload = {
         "stateId": "rajasthan",
         "districtId": "jaipur",
@@ -79,6 +81,7 @@ def test_buyer_signals_influence_and_synthetic_disclosure():
         "commodityId": "mustard",
         "quantityQuintals": 30,
         "radiusKm": 100,
+        "demoMode": True,
     }
     response = client.post("/analysis/run", json=payload)
     assert response.status_code == 200
@@ -102,7 +105,7 @@ def test_buyer_signals_influence_and_synthetic_disclosure():
 
 
 def test_confidence_separation_and_peak_alerts():
-    """Verify distinct forecast confidence vs decision confidence, and peak alert fields."""
+    """Verify distinct forecast confidence vs decision confidence, and peak alert fields (explicit demoMode)."""
     payload = {
         "stateId": "maharashtra",
         "districtId": "pune",
@@ -111,6 +114,7 @@ def test_confidence_separation_and_peak_alerts():
         "commodityId": "onion",
         "quantityQuintals": 10,
         "radiusKm": 100,
+        "demoMode": True,
     }
     response = client.post("/analysis/run", json=payload)
     assert response.status_code == 200
@@ -179,7 +183,7 @@ def test_gps_location_resolution_and_consistent_analysis():
     assert resolved["stateId"] == "gujarat"
     assert resolved["inSupportedRegion"] is True
 
-    # 2. Run analysis with resolved location
+    # 2. Run analysis with resolved location (explicit demoMode for legacy Gujarat fixture)
     analysis_payload = {
         "stateId": resolved["stateId"],
         "districtId": resolved["districtId"],
@@ -188,6 +192,7 @@ def test_gps_location_resolution_and_consistent_analysis():
         "commodityId": "cotton",
         "quantityQuintals": 30,
         "radiusKm": 150,
+        "demoMode": True,
     }
     res = client.post("/analysis/run", json=analysis_payload)
     assert res.status_code == 200

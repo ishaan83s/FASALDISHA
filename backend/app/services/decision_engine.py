@@ -25,20 +25,61 @@ class DecisionEngine:
         local_mandi: Optional[CandidateMandi],
         ranked_candidates: List[CandidateMandi],
         risk_summary: RiskSummary,
+        no_eligible_mandis_in_radius: bool = False,
+        refresh_failed: bool = False,
+        demo_mode: bool = False,
+        has_live_quotes: bool = False,
     ) -> DecisionOutput:
         """
         Synthesizes Market Forecasts, Economics, Buyer Signals, and Risk Overrides
-        to produce an explainable, judge-ready recommendation.
+        only in explicit demo mode, or withholds sell-or-wait advice cleanly in live
+        spot-price mode and when no verified quotes are available.
         """
-        if not ranked_candidates:
+        if not demo_mode or not ranked_candidates:
+            if no_eligible_mandis_in_radius:
+                reason_codes = ["NO_ELIGIBLE_MANDI_IN_RADIUS"]
+                if not demo_mode:
+                    reason_codes.append("LEGACY_RECOMMENDATION_DEMO_ONLY")
+                reason_msg = (
+                    "Sell-or-wait recommendation unavailable: no active mandis within the search radius "
+                    f"handle {commodity.commodity_name}."
+                )
+            elif not demo_mode and has_live_quotes:
+                reason_codes = ["LIVE_SPOT_COMPARISON_ONLY", "LEGACY_RECOMMENDATION_DEMO_ONLY"]
+                reason_msg = (
+                    "Normal mode displays verified reported AGMARKNET spot prices and estimated gross sale "
+                    "value only. Legacy forecasts, synthetic buyer scores, sell-or-wait recommendations, and "
+                    "take-home estimates are restricted to Demo Mode."
+                )
+            else:
+                reason_codes = ["LIVE_PRICES_UNAVAILABLE"]
+                if not demo_mode:
+                    reason_codes.append("LEGACY_RECOMMENDATION_DEMO_ONLY")
+                if refresh_failed:
+                    reason_codes.append("FEED_REFRESH_FAILED")
+                reason_msg = (
+                    "Sell-or-wait recommendation and take-home estimates are unavailable because no verified "
+                    f"live AGMARKNET prices are cached for nearby {commodity.commodity_name} markets. "
+                    + (
+                        "Latest feed refresh failed or timed out. "
+                        if refresh_failed
+                        else ""
+                    )
+                    + (
+                        "Enable Seeded Demo Mode only if you intentionally want legacy August 2026 baseline scenarios."
+                        if not demo_mode
+                        else ""
+                    )
+                ).strip()
+
             return DecisionOutput(
-                base_decision=BaseDecision.SELL_NOW,
-                final_recommendation=FinalRecommendation.SELL_NOW,
+                base_decision=BaseDecision.UNAVAILABLE,
+                final_recommendation=FinalRecommendation.UNAVAILABLE,
                 risk_override_applied=False,
                 recommended_mandi=None,
-                reason_codes=["NO_ELIGIBLE_MANDI_IN_RADIUS"],
-                human_readable_reason="No eligible mandis found within the search radius carrying this commodity.",
-                decision_confidence=0.50,
+                reason_codes=reason_codes,
+                human_readable_reason=reason_msg,
+                decision_confidence=0.0,
             )
 
         top_candidate = ranked_candidates[0]

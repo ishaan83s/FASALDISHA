@@ -55,29 +55,49 @@ _WMO_CODE_MAP: Dict[int, Tuple[str, RiskLevel, Optional[str]]] = {
 }
 
 
-def _describe_wmo_weather(
-    weather_code: Optional[int],
-    precipitation_mm: float,
-    wind_speed_kmh: float,
-    precip_prob: Optional[float],
-) -> Tuple[str, RiskLevel, Optional[str]]:
-    """Map WMO weather code and live measurements to human-readable condition & transit risk."""
-    code = int(weather_code) if weather_code is not None else 0
-    condition_label, impact_level, event_type = _WMO_CODE_MAP.get(
-        code, ("Clear Sky", RiskLevel.LOW, None)
+def _unavailable_weather_signal(source_label: str = "Open-Meteo Live Forecast API (Unavailable)") -> WeatherSignal:
+    """Return an explicit, truthful UNAVAILABLE weather signal without fabricated metrics."""
+    return WeatherSignal(
+        status="UNAVAILABLE",
+        impact_level=RiskLevel.UNAVAILABLE,
+        events=[],
+        classification=DataClassification.UNAVAILABLE,
+        source_label=source_label,
     )
 
-    # Escalate based on observed precipitation or wind gusts
-    if precipitation_mm >= 10.0:
+
+def _describe_wmo_weather(
+    weather_code: Optional[int],
+    precipitation_mm: Optional[float],
+    wind_speed_kmh: Optional[float],
+    precip_prob: Optional[float],
+) -> Tuple[Optional[str], RiskLevel, Optional[str]]:
+    """Map WMO weather code and live measurements to condition & transit risk without fabricating missing values."""
+    if weather_code is not None:
+        code = int(weather_code)
+        mapped = _WMO_CODE_MAP.get(code)
+        if mapped:
+            condition_label, impact_level, event_type = mapped
+        else:
+            condition_label = f"WMO Code {code}"
+            impact_level = RiskLevel.UNAVAILABLE
+            event_type = None
+    else:
+        condition_label = None
+        impact_level = RiskLevel.UNAVAILABLE
+        event_type = None
+
+    # Escalate based on actually observed precipitation or wind gusts
+    if precipitation_mm is not None and precipitation_mm >= 10.0:
         impact_level = RiskLevel.HIGH
         event_type = event_type or "HEAVY_RAIN_AND_WATERLOGGING"
-    elif precipitation_mm >= 1.0 and impact_level == RiskLevel.LOW:
+    elif precipitation_mm is not None and precipitation_mm >= 1.0 and impact_level in (RiskLevel.LOW, RiskLevel.UNAVAILABLE):
         impact_level = RiskLevel.MODERATE
         event_type = event_type or "ACTIVE_RAINFALL"
-    elif wind_speed_kmh >= 45.0 and impact_level == RiskLevel.LOW:
+    elif wind_speed_kmh is not None and wind_speed_kmh >= 45.0 and impact_level in (RiskLevel.LOW, RiskLevel.UNAVAILABLE):
         impact_level = RiskLevel.HIGH if wind_speed_kmh >= 60.0 else RiskLevel.MODERATE
         event_type = event_type or "HIGH_WIND_TRANSIT_ADVISORY"
-    elif precip_prob is not None and precip_prob >= 70.0 and impact_level == RiskLevel.LOW:
+    elif precip_prob is not None and precip_prob >= 70.0 and impact_level in (RiskLevel.LOW, RiskLevel.UNAVAILABLE):
         impact_level = RiskLevel.MODERATE
         event_type = event_type or "RAIN_PROBABILITY_ADVISORY"
 
@@ -96,7 +116,7 @@ class WeatherService:
         """
         Fetch live weather conditions and today's min/max forecast from Open-Meteo.
         Uses a 10-minute in-memory TTL cache keyed on ~11km coordinate grid.
-        Returns None if Open-Meteo is unreachable or returns an unexpected payload.
+        Returns None if Open-Meteo is unreachable or returns an empty/invalid payload.
         """
         cache_key = (round(latitude, 1), round(longitude, 1))
         now = time.monotonic()
@@ -133,16 +153,28 @@ class WeatherService:
             )
             return None
 
-        current = payload.get("current") or {}
+        current = payload.get("current")
+        if not isinstance(current, dict) or (
+            current.get("temperature_2m") is None and current.get("weather_code") is None
+        ):
+            logger.warning("Open-Meteo returned empty or incomplete 'current' payload for (%.3f, %.3f).", latitude, longitude)
+            return None
+
         daily = payload.get("daily") or {}
 
-        temp_c = current.get("temperature_2m")
-        humidity = current.get("relative_humidity_2m")
-        precipitation = float(current.get("precipitation") or 0.0)
-        wind_speed = float(current.get("wind_speed_10m") or 0.0)
-        weather_code = current.get("weather_code")
+        raw_temp = current.get("temperature_2m")
+        raw_humidity = current.get("relative_humidity_2m")
+        raw_precip = current.get("precipitation")
+        raw_wind = current.get("wind_speed_10m")
+        raw_code = current.get("weather_code")
         observed_at = current.get("time")
         raw_is_day = current.get("is_day")
+
+        temp_c = float(raw_temp) if raw_temp is not None else None
+        humidity = float(raw_humidity) if raw_humidity is not None else None
+        precipitation = float(raw_precip) if raw_precip is not None else None
+        wind_speed = float(raw_wind) if raw_wind is not None else None
+        weather_code = int(raw_code) if raw_code is not None else None
         is_day = bool(int(raw_is_day)) if raw_is_day is not None else None
 
         daily_max_list = daily.get("temperature_2m_max") or []
@@ -150,10 +182,10 @@ class WeatherService:
         daily_prob_list = daily.get("precipitation_probability_max") or []
         daily_date_list = daily.get("time") or []
 
-        temp_max_c = float(daily_max_list[0]) if daily_max_list else temp_c
-        temp_min_c = float(daily_min_list[0]) if daily_min_list else temp_c
-        precip_prob = float(daily_prob_list[0]) if daily_prob_list else None
-        event_date = str(daily_date_list[0]) if daily_date_list else None
+        temp_max_c = float(daily_max_list[0]) if daily_max_list and daily_max_list[0] is not None else None
+        temp_min_c = float(daily_min_list[0]) if daily_min_list and daily_min_list[0] is not None else None
+        precip_prob = float(daily_prob_list[0]) if daily_prob_list and daily_prob_list[0] is not None else None
+        event_date = str(daily_date_list[0]) if daily_date_list and daily_date_list[0] is not None else None
 
         condition_label, impact_level, event_type = _describe_wmo_weather(
             weather_code=weather_code,
@@ -169,18 +201,24 @@ class WeatherService:
             resolved_loc = f"{dist_title}, {state_title}" if state_title else dist_title
 
         events = []
-        if event_type and (impact_level != RiskLevel.LOW or (weather_code is not None and int(weather_code) >= 45)):
+        if event_type and (
+            impact_level in (RiskLevel.MODERATE, RiskLevel.HIGH, RiskLevel.CRITICAL)
+            or (weather_code is not None and weather_code >= 45)
+        ):
             area_label = resolved_loc or f"({latitude:.2f}°N, {longitude:.2f}°E)"
+            metric_parts = []
+            if precipitation is not None:
+                metric_parts.append(f"{precipitation:.1f} mm precip")
+            if wind_speed is not None:
+                metric_parts.append(f"{wind_speed:.0f} km/h wind")
+            metrics_suffix = f" ({', '.join(metric_parts)})" if metric_parts else ""
             events.append(
                 WeatherEventDetail(
                     event_id=f"open_meteo_{cache_key[0]}_{cache_key[1]}",
                     event_type=event_type,
                     severity=impact_level,
                     event_date=event_date,
-                    description=(
-                        f"{condition_label} in {area_label} "
-                        f"({precipitation:.1f} mm precip, {wind_speed:.0f} km/h wind)"
-                    ),
+                    description=f"{condition_label or event_type.replace('_', ' ')} in {area_label}{metrics_suffix}",
                     classification=DataClassification.REAL,
                     source_label="Open-Meteo Live Forecast API",
                 )
@@ -192,12 +230,12 @@ class WeatherService:
             events=events,
             classification=DataClassification.REAL,
             source_label="Open-Meteo Live Forecast API",
-            temperature_c=float(temp_c) if temp_c is not None else None,
-            temp_max_c=float(temp_max_c) if temp_max_c is not None else None,
-            temp_min_c=float(temp_min_c) if temp_min_c is not None else None,
-            weather_code=int(weather_code) if weather_code is not None else None,
+            temperature_c=temp_c,
+            temp_max_c=temp_max_c,
+            temp_min_c=temp_min_c,
+            weather_code=weather_code,
             condition_label=condition_label,
-            humidity_percent=float(humidity) if humidity is not None else None,
+            humidity_percent=humidity,
             wind_speed_kmh=wind_speed,
             precipitation_mm=precipitation,
             precipitation_probability=precip_prob,
@@ -221,8 +259,8 @@ class WeatherService:
         db: Optional[Session] = None,
     ) -> WeatherSignal:
         """
-        Dedicated live weather lookup for the Weather Card.
-        Prioritizes live Open-Meteo data and falls back to get_weather_signal only if offline.
+        Dedicated live weather lookup for the Weather Card and Regional Hero.
+        Never falls back to seeded demo data; returns explicit UNAVAILABLE if Open-Meteo fails.
         """
         live = WeatherService.fetch_open_meteo_weather(
             latitude=latitude,
@@ -234,13 +272,7 @@ class WeatherService:
         if live is not None:
             return live
 
-        return WeatherService.get_weather_signal(
-            latitude=latitude,
-            longitude=longitude,
-            state_id=state_id,
-            district_id=district_id,
-            db=db,
-        )
+        return _unavailable_weather_signal()
 
     @staticmethod
     def get_weather_signal(
@@ -250,13 +282,13 @@ class WeatherService:
         district_id: Optional[str] = None,
         db: Optional[Session] = None,
         force_seeded_scenario: Optional[bool] = None,
+        demo_mode: bool = False,
     ) -> WeatherSignal:
         """
-        Retrieves active weather impact and meteorological alerts.
-        Prioritizes:
-        1. Database registered alerts / deterministic seeded severe weather scenario (for judge demo when enabled)
-        2. Live Open-Meteo meteorological forecast API (REAL / CACHED_REAL)
-        3. Normal baseline fallback if offline
+        Retrieves weather impact and meteorological alerts:
+        - Explicit demo_mode=True: uses deterministic seeded demo fixtures when configured.
+        - Normal mode (demo_mode=False): uses live Open-Meteo API (REAL / CACHED_REAL) or
+          returns explicit UNAVAILABLE without ever substituting seeded or sunny fallbacks.
         """
         use_seeded_demo = (
             force_seeded_scenario
@@ -264,60 +296,70 @@ class WeatherService:
             else settings.SEEDED_RISK_OVERRIDE_SCENARIO_ENABLED
         )
 
-        # Check DB for active weather events in proximity
-        if db and use_seeded_demo:
-            event = None
-            if district_id:
-                event = (
-                    db.query(WeatherEventModel)
-                    .filter(
-                        WeatherEventModel.district_id == district_id.lower().strip(),
-                        WeatherEventModel.active == True,
+        if demo_mode and use_seeded_demo:
+            # Check DB for active seeded weather events in proximity
+            if db:
+                event = None
+                if district_id:
+                    event = (
+                        db.query(WeatherEventModel)
+                        .filter(
+                            WeatherEventModel.district_id == district_id.lower().strip(),
+                            WeatherEventModel.active == True,
+                        )
+                        .first()
                     )
-                    .first()
-                )
 
-            if event:
-                sev = RiskLevel(event.severity) if event.severity in RiskLevel.__members__ else RiskLevel.HIGH
+                if event:
+                    sev = RiskLevel(event.severity) if event.severity in RiskLevel.__members__ else RiskLevel.HIGH
+                    return WeatherSignal(
+                        status="ACTIVE",
+                        impact_level=sev,
+                        events=[
+                            WeatherEventDetail(
+                                event_id=event.event_id,
+                                event_type=event.event_type,
+                                severity=sev,
+                                event_date=event.event_date,
+                                description=f"Meteorological Alert: {event.event_type} in {district_id}",
+                                classification=DataClassification(event.classification),
+                                source_label=event.source_label,
+                            )
+                        ],
+                        classification=DataClassification(event.classification),
+                        source_label=event.source_label,
+                    )
+
+            # Deterministic demo scenario for Pune district
+            if district_id and district_id.lower().strip() == "pune":
                 return WeatherSignal(
                     status="ACTIVE",
-                    impact_level=sev,
+                    impact_level=RiskLevel.HIGH,
                     events=[
                         WeatherEventDetail(
-                            event_id=event.event_id,
-                            event_type=event.event_type,
-                            severity=sev,
-                            event_date=event.event_date,
-                            description=f"Meteorological Alert: {event.event_type} in {district_id}",
-                            classification=DataClassification(event.classification),
-                            source_label=event.source_label,
+                            event_id="demo_pune_waterlogging",
+                            event_type="UNSEASONAL_HEAVY_RAINFALL",
+                            severity=RiskLevel.HIGH,
+                            event_date="2026-08-21",
+                            description="Severe unseasonal rain leading to mandi waterlogging and transit delays",
+                            classification=DataClassification.SEEDED,
+                            source_label="Deterministic Seeded Weather Fixture (Judge Demo)",
                         )
                     ],
-                    classification=DataClassification(event.classification),
-                    source_label=event.source_label,
+                    classification=DataClassification.SEEDED,
+                    source_label="Deterministic Seeded Weather Fixture (Judge Demo)",
                 )
 
-        # If deterministic demo scenario is enabled and in Pune district
-        if use_seeded_demo and district_id and district_id.lower().strip() == "pune":
+            # Deterministic demo baseline for non-Pune demo districts
             return WeatherSignal(
                 status="ACTIVE",
-                impact_level=RiskLevel.HIGH,
-                events=[
-                    WeatherEventDetail(
-                        event_id="demo_pune_waterlogging",
-                        event_type="UNSEASONAL_HEAVY_RAINFALL",
-                        severity=RiskLevel.HIGH,
-                        event_date="2026-08-21",
-                        description="Severe unseasonal rain leading to mandi waterlogging and transit delays",
-                        classification=DataClassification.SEEDED,
-                        source_label="Deterministic Seeded Weather Fixture (Judge Demo)",
-                    )
-                ],
+                impact_level=RiskLevel.LOW,
+                events=[],
                 classification=DataClassification.SEEDED,
-                source_label="Deterministic Seeded Weather Fixture (Judge Demo)",
+                source_label="IMD Baseline Agro-Meteorological Advisory (Normal)",
             )
 
-        # Live Open-Meteo weather lookup for all other locations
+        # Normal mode (or seeded demo disabled): strictly live Open-Meteo or explicit UNAVAILABLE
         live_signal = WeatherService.fetch_open_meteo_weather(
             latitude=latitude,
             longitude=longitude,
@@ -327,11 +369,4 @@ class WeatherService:
         if live_signal is not None:
             return live_signal
 
-        # Offline fallback normal baseline
-        return WeatherSignal(
-            status="ACTIVE",
-            impact_level=RiskLevel.LOW,
-            events=[],
-            classification=DataClassification.SEEDED,
-            source_label="IMD Baseline Agro-Meteorological Advisory (Normal)",
-        )
+        return _unavailable_weather_signal()

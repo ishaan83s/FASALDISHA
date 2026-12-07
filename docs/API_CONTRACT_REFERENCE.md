@@ -35,8 +35,9 @@ Or on controlled failure:
 | `GET` | `/geography/resolve-location?latitude=...&longitude=...` | Resolve GPS coordinates against supported catalog |
 | `GET` | `/geography/commodities?stateId=...&districtId=...` | List available commodities & perishability metadata |
 | `GET` | `/crops` | Backward compatibility crop list endpoint |
-| `POST` | `/analysis/run` | **Canonical Analysis Endpoint** (full routing, economics & decision) |
+| `POST` | `/analysis/run` | **Canonical Analysis Endpoint** (live spot prices by default; legacy ML/routing when `demoMode=true`) |
 | `GET` | `/analysis/nearby-mandis` | Diagnostic / preview helper for nearby mandis |
+| `GET` | `/weather/live` | Live Open-Meteo current & daily min/max weather telemetry (with 10-min TTL cache and explicit `UNAVAILABLE` fallback) |
 
 ---
 
@@ -64,13 +65,28 @@ Or on controlled failure:
 - `quantityQuintals` *(float > 0, required)*: Batch volume in quintals
 - `radiusKm` *(float 1-300, optional, default: 100)*: Search radius
 - `transportRatePerQuintalPerKm` *(float > 0, optional, default: 2.5)*: Logistics rate override in INR/quintal/km
+- `demoMode` *(boolean, optional, default: `false`)*: Explicit opt-in to enable legacy August 2026 seeded scenarios, ML forecasts, synthetic buyer scores, and sell/wait recommendations
+
+---
+
+## 3b. Live Weather Endpoint (`GET /weather/live`)
+
+Query parameters: `latitude` (required), `longitude` (required), `stateId` (optional), `districtId` (optional), `locationName` (optional).
+
+Returns `APIEnvelope<WeatherSignal>` from Open-Meteo (`https://api.open-meteo.com/v1/forecast`):
+- `classification`: `"REAL"` (fresh fetch), `"CACHED_REAL"` (10-min coordinate cache hit), or `"UNAVAILABLE"` (if Open-Meteo fails; never falls back to seeded weather).
+- `impactLevel`: `"LOW" | "MODERATE" | "HIGH" | "CRITICAL" | "UNAVAILABLE"`.
+- Optional telemetry fields (`null` when unavailable or omitted by provider): `temperatureC`, `tempMaxC`, `tempMinC`, `weatherCode`, `conditionLabel`, `humidityPercent`, `windSpeedKmh`, `precipitationMm`, `precipitationProbability`, `locationName`, `observedAt`, `isDay`.
 
 ---
 
 ## 4. Canonical Response Structure (`AnalysisResult`)
 
+In Normal Mode (`demoMode: false`, default): `forecast` is `null`, `nearbyMandis` is `[]`, `decision.finalRecommendation` is `"UNAVAILABLE"`, `livePriceComparison` returns verified AGMARKNET spot observations/comparable groups, and `weather` returns live Open-Meteo (`REAL` / `CACHED_REAL`) or explicit `UNAVAILABLE`. In Demo Mode (`demoMode: true`), the full legacy structure below is populated:
+
 ```json
 {
+  "demoMode": true,
   "commodity": {
     "commodityId": "onion",
     "commodityName": "Onion",

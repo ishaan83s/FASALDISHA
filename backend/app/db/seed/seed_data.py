@@ -1,5 +1,5 @@
 """
-Initial Seed Data Catalog for Rajasthan, Gujarat, and Maharashtra.
+Initial Seed Data & India Agricultural Market Catalog Seeder.
 SSOT Reference: 02_DATA_AND_ML_SSOT.md, 04_DATABASE_CONTRACT.md, 13_JUDGE_PROOF_AND_P0_ACCEPTANCE.md
 """
 from typing import List, Dict, Any
@@ -14,11 +14,21 @@ from app.db.models import (
     BuyerModel,
     WeatherEventModel,
 )
+from app.db.seed.india_catalog import (
+    INDIA_STATES_CATALOG,
+    EXPANDED_VERIFIED_DISTRICTS,
+    EXPANDED_VERIFIED_MANDIS,
+    EXPANDED_LIVE_ONLY_MANDI_IDS,
+)
 
 STATES: List[Dict[str, Any]] = [
-    {"state_id": "maharashtra", "state_name": "Maharashtra", "active": True, "source_classification": "REAL"},
-    {"state_id": "gujarat", "state_name": "Gujarat", "active": True, "source_classification": "REAL"},
-    {"state_id": "rajasthan", "state_name": "Rajasthan", "active": True, "source_classification": "REAL"},
+    {
+        "state_id": entry.state_id,
+        "state_name": entry.state_name,
+        "active": True,
+        "source_classification": "REAL",
+    }
+    for entry in INDIA_STATES_CATALOG
 ]
 
 DISTRICTS: List[Dict[str, Any]] = [
@@ -41,9 +51,12 @@ DISTRICTS: List[Dict[str, Any]] = [
     {"district_id": "jaipur", "state_id": "rajasthan", "district_name": "Jaipur", "latitude": 26.9124, "longitude": 75.7873, "active": True},
     {"district_id": "jodhpur", "state_id": "rajasthan", "district_name": "Jodhpur", "latitude": 26.2389, "longitude": 73.0243, "active": True},
     {"district_id": "kota", "state_id": "rajasthan", "district_name": "Kota", "latitude": 25.1800, "longitude": 75.8300, "active": True},
+    {"district_id": "bundi", "state_id": "rajasthan", "district_name": "Bundi", "latitude": 25.4375, "longitude": 75.6463, "active": True},
+    {"district_id": "baran", "state_id": "rajasthan", "district_name": "Baran", "latitude": 25.0946, "longitude": 76.5094, "active": True},
     {"district_id": "alwar", "state_id": "rajasthan", "district_name": "Alwar", "latitude": 27.5530, "longitude": 76.6346, "active": True},
     {"district_id": "sikar", "state_id": "rajasthan", "district_name": "Sikar", "latitude": 27.6094, "longitude": 75.1398, "active": True},
     {"district_id": "bikaner", "state_id": "rajasthan", "district_name": "Bikaner", "latitude": 28.0229, "longitude": 73.3119, "active": True},
+    *EXPANDED_VERIFIED_DISTRICTS,
 ]
 
 COMMODITIES: List[Dict[str, Any]] = [
@@ -128,20 +141,45 @@ MANDIS: List[Dict[str, Any]] = [
     {"mandi_id": "mandi_nashik_lasalgaon", "mandi_name": "APMC Lasalgaon (Asia's Largest Onion Market)", "state_id": "maharashtra", "district_id": "nashik", "latitude": 20.1477, "longitude": 74.2289, "active": True},
     {"mandi_id": "mandi_nashik_pimpalgaon", "mandi_name": "APMC Pimpalgaon Baswant", "state_id": "maharashtra", "district_id": "nashik", "latitude": 20.1700, "longitude": 73.9800, "active": True},
     {"mandi_id": "mandi_solapur", "mandi_name": "APMC Solapur", "state_id": "maharashtra", "district_id": "solapur", "latitude": 17.6599, "longitude": 75.9064, "active": True},
+    {"mandi_id": "mandi_nagpur", "mandi_name": "APMC Nagpur (Kalamna)", "state_id": "maharashtra", "district_id": "nagpur", "latitude": 21.1458, "longitude": 79.0882, "active": True},
+    {"mandi_id": "mandi_kolhapur", "mandi_name": "APMC Kolhapur", "state_id": "maharashtra", "district_id": "kolhapur", "latitude": 16.7050, "longitude": 74.2433, "active": True},
+    {"mandi_id": "mandi_csn", "mandi_name": "APMC Chhatrapati Sambhajinagar", "state_id": "maharashtra", "district_id": "chhatrapati_sambhajinagar", "latitude": 19.8762, "longitude": 75.3433, "active": True},
 
     # Gujarat
     {"mandi_id": "mandi_ahmedabad_jamalpur", "mandi_name": "APMC Ahmedabad (Jamalpur)", "state_id": "gujarat", "district_id": "ahmedabad", "latitude": 23.0120, "longitude": 72.5782, "active": True},
+    {"mandi_id": "mandi_ahmedabad_vasana", "mandi_name": "APMC Ahmedabad (Chimanbhai Patel Market, Vasana)", "state_id": "gujarat", "district_id": "ahmedabad", "latitude": 23.0035, "longitude": 72.5458, "active": True},
+    {"mandi_id": "mandi_viramgam", "mandi_name": "APMC Viramgam", "state_id": "gujarat", "district_id": "ahmedabad", "latitude": 23.1256, "longitude": 72.0501, "active": True},
+    {"mandi_id": "mandi_dhandhuka", "mandi_name": "APMC Dhandhuka", "state_id": "gujarat", "district_id": "ahmedabad", "latitude": 22.3819, "longitude": 71.9866, "active": True},
+    {"mandi_id": "mandi_bavla", "mandi_name": "APMC Bavla", "state_id": "gujarat", "district_id": "ahmedabad", "latitude": 22.8335, "longitude": 72.3643, "active": True},
+    {"mandi_id": "mandi_dholka", "mandi_name": "APMC Dholka", "state_id": "gujarat", "district_id": "ahmedabad", "latitude": 22.7273, "longitude": 72.4413, "active": True},
+    {"mandi_id": "mandi_sanand", "mandi_name": "APMC Sanand", "state_id": "gujarat", "district_id": "ahmedabad", "latitude": 22.9800, "longitude": 72.3800, "active": True},
+    {"mandi_id": "mandi_kadi", "mandi_name": "APMC Kadi", "state_id": "gujarat", "district_id": "mehsana", "latitude": 23.2991, "longitude": 72.3336, "active": True},
+    {"mandi_id": "mandi_kadi_cotton_yard", "mandi_name": "APMC Kadi (Cotton Yard)", "state_id": "gujarat", "district_id": "mehsana", "latitude": 23.3009, "longitude": 72.3322, "active": True},
     {"mandi_id": "mandi_surat", "mandi_name": "APMC Surat", "state_id": "gujarat", "district_id": "surat", "latitude": 21.1702, "longitude": 72.8311, "active": True},
     {"mandi_id": "mandi_rajkot", "mandi_name": "APMC Rajkot (Bedi)", "state_id": "gujarat", "district_id": "rajkot", "latitude": 22.3039, "longitude": 70.8022, "active": True},
     {"mandi_id": "mandi_gondal", "mandi_name": "APMC Gondal", "state_id": "gujarat", "district_id": "rajkot", "latitude": 21.9619, "longitude": 70.7963, "active": True},
+    {"mandi_id": "mandi_jetpur", "mandi_name": "APMC Jetpur (Rajkot)", "state_id": "gujarat", "district_id": "rajkot", "latitude": 21.7542, "longitude": 70.6222, "active": True},
+    {"mandi_id": "mandi_jasdan", "mandi_name": "APMC Jasdan", "state_id": "gujarat", "district_id": "rajkot", "latitude": 22.0300, "longitude": 71.2000, "active": True},
+    {"mandi_id": "mandi_dhoraji", "mandi_name": "APMC Dhoraji", "state_id": "gujarat", "district_id": "rajkot", "latitude": 21.7337, "longitude": 70.4499, "active": True},
     {"mandi_id": "mandi_unjha", "mandi_name": "APMC Unjha", "state_id": "gujarat", "district_id": "mehsana", "latitude": 23.8039, "longitude": 72.3944, "active": True},
+    {"mandi_id": "mandi_vadodara", "mandi_name": "APMC Vadodara", "state_id": "gujarat", "district_id": "vadodara", "latitude": 22.3072, "longitude": 73.1812, "active": True},
+    {"mandi_id": "mandi_junagadh", "mandi_name": "APMC Junagadh", "state_id": "gujarat", "district_id": "junagadh", "latitude": 21.5222, "longitude": 70.4579, "active": True},
 
     # Rajasthan
     {"mandi_id": "mandi_jaipur_muhana", "mandi_name": "APMC Jaipur (Muhana Mandi)", "state_id": "rajasthan", "district_id": "jaipur", "latitude": 26.8012, "longitude": 75.7601, "active": True},
     {"mandi_id": "mandi_jaipur_chomu", "mandi_name": "APMC Chomu", "state_id": "rajasthan", "district_id": "jaipur", "latitude": 27.1706, "longitude": 75.7228, "active": True},
     {"mandi_id": "mandi_alwar", "mandi_name": "APMC Alwar", "state_id": "rajasthan", "district_id": "alwar", "latitude": 27.5530, "longitude": 76.6346, "active": True},
     {"mandi_id": "mandi_kota_bhamashah", "mandi_name": "APMC Kota (Bhamashah)", "state_id": "rajasthan", "district_id": "kota", "latitude": 25.1767, "longitude": 75.8648, "active": True},
+    {"mandi_id": "mandi_ramganjmandi", "mandi_name": "APMC Ramganjmandi", "state_id": "rajasthan", "district_id": "kota", "latitude": 24.6472, "longitude": 75.9444, "active": True},
+    {"mandi_id": "mandi_bundi", "mandi_name": "APMC Bundi", "state_id": "rajasthan", "district_id": "bundi", "latitude": 25.4375, "longitude": 75.6463, "active": True},
+    {"mandi_id": "mandi_keshoraipatan", "mandi_name": "APMC Keshoraipatan", "state_id": "rajasthan", "district_id": "bundi", "latitude": 25.2915, "longitude": 75.9400, "active": True},
+    {"mandi_id": "mandi_dei", "mandi_name": "APMC Dei", "state_id": "rajasthan", "district_id": "bundi", "latitude": 25.6782, "longitude": 75.9289, "active": True},
+    {"mandi_id": "mandi_baran", "mandi_name": "APMC Baran", "state_id": "rajasthan", "district_id": "baran", "latitude": 25.0946, "longitude": 76.5094, "active": True},
+    {"mandi_id": "mandi_atru", "mandi_name": "APMC Atru", "state_id": "rajasthan", "district_id": "baran", "latitude": 24.8756, "longitude": 76.6611, "active": True},
     {"mandi_id": "mandi_jodhpur", "mandi_name": "APMC Jodhpur (Bhagat Ki Kothi)", "state_id": "rajasthan", "district_id": "jodhpur", "latitude": 26.2500, "longitude": 73.0200, "active": True},
+    {"mandi_id": "mandi_sikar", "mandi_name": "APMC Sikar", "state_id": "rajasthan", "district_id": "sikar", "latitude": 27.6094, "longitude": 75.1398, "active": True},
+    {"mandi_id": "mandi_bikaner", "mandi_name": "APMC Bikaner", "state_id": "rajasthan", "district_id": "bikaner", "latitude": 28.0229, "longitude": 73.3119, "active": True},
+    *EXPANDED_VERIFIED_MANDIS,
 ]
 
 
@@ -182,9 +220,42 @@ def seed_database():
         # 5. Seed Mandi Commodities Availability
         live_pilot_only_mandis = {"mandi_pune_pimpri", "mandi_pune_moshi"}
         live_pilot_commodities = {"onion", "tomato"}
+        yard_restricted_commodities = {
+            "mandi_ahmedabad_vasana": {"onion", "tomato", "potato"},
+            "mandi_kadi_cotton_yard": {"cotton"},
+        }
+        live_catalog_only_mandis = live_pilot_only_mandis | {
+            "mandi_ahmedabad_vasana",
+            "mandi_viramgam",
+            "mandi_dhandhuka",
+            "mandi_bavla",
+            "mandi_dholka",
+            "mandi_sanand",
+            "mandi_kadi",
+            "mandi_kadi_cotton_yard",
+            "mandi_jetpur",
+            "mandi_jasdan",
+            "mandi_dhoraji",
+            "mandi_vadodara",
+            "mandi_junagadh",
+            "mandi_ramganjmandi",
+            "mandi_bundi",
+            "mandi_keshoraipatan",
+            "mandi_dei",
+            "mandi_baran",
+            "mandi_atru",
+            "mandi_sikar",
+            "mandi_bikaner",
+            "mandi_nagpur",
+            "mandi_kolhapur",
+            "mandi_csn",
+        } | set(EXPANDED_LIVE_ONLY_MANDI_IDS)
         for mandi in MANDIS:
+            allowed_for_yard = yard_restricted_commodities.get(mandi["mandi_id"])
             for comm in COMMODITIES:
                 if mandi["mandi_id"] in live_pilot_only_mandis and comm["commodity_id"] not in live_pilot_commodities:
+                    continue
+                if allowed_for_yard is not None and comm["commodity_id"] not in allowed_for_yard:
                     continue
                 existing = db.query(MandiCommodityModel).filter_by(
                     mandi_id=mandi["mandi_id"], commodity_id=comm["commodity_id"]
@@ -209,7 +280,7 @@ def seed_database():
         }
 
         for mandi in MANDIS:
-            if mandi["mandi_id"] in live_pilot_only_mandis:
+            if mandi["mandi_id"] in live_catalog_only_mandis:
                 continue
             for comm_id, price_info in price_bases.items():
                 existing = db.query(MandiPriceModel).filter_by(

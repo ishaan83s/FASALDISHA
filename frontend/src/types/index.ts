@@ -28,7 +28,7 @@ export type FinalRecommendation =
   | 'AVOID_MANDI_OR_ROUTE'
   | 'UNAVAILABLE';
 
-export type RiskLevel = 'LOW' | 'MODERATE' | 'HIGH' | 'CRITICAL';
+export type RiskLevel = 'LOW' | 'MODERATE' | 'HIGH' | 'CRITICAL' | 'UNAVAILABLE';
 
 export type DemandLevel = 'LOW' | 'MEDIUM' | 'HIGH';
 
@@ -64,11 +64,18 @@ export interface ResolvedLocation {
   resolutionStatus: 'RESOLVED' | 'OUT_OF_BOUNDS';
 }
 
+export type CoverageStatus = 'VERIFIED_MANDI_CATALOG' | 'NOT_MAPPED_IN_CATALOG';
+
 export interface State {
   stateId: string;
   stateName: string;
   active: boolean;
   sourceClassification: DataClassification;
+  districtCount?: number;
+  mandiCount?: number;
+  liveQuoteCount?: number;
+  coverageStatus?: CoverageStatus;
+  coverageNote?: string | null;
 }
 
 export interface District {
@@ -79,6 +86,9 @@ export interface District {
   longitude?: number;
   active: boolean;
   sourceClassification: DataClassification;
+  mandiCount?: number;
+  liveQuoteCount?: number;
+  coverageStatus?: CoverageStatus;
 }
 
 export interface Commodity {
@@ -143,6 +153,18 @@ export interface WeatherSignal {
   events: WeatherEventDetail[];
   classification: DataClassification;
   sourceLabel: string;
+  temperatureC?: number | null;
+  tempMaxC?: number | null;
+  tempMinC?: number | null;
+  weatherCode?: number | null;
+  conditionLabel?: string | null;
+  humidityPercent?: number | null;
+  windSpeedKmh?: number | null;
+  precipitationMm?: number | null;
+  precipitationProbability?: number | null;
+  locationName?: string | null;
+  observedAt?: string | null;
+  isDay?: boolean | null;
 }
 
 export interface BuyerSignal {
@@ -191,6 +213,8 @@ export interface FarmerContext {
   longitude: number;
   quantityQuintals: number;
   radiusKm: number;
+  transportRatePerQuintalPerKm?: number | null;
+  otherCostPerQuintal?: number | null;
 }
 
 export interface SearchMetadata {
@@ -240,6 +264,7 @@ export interface LivePriceObservation {
   modalPrice?: number | null;
   maxPrice?: number | null;
   unit?: string | null;
+  unitBasis?: string | null;
   estimatedGrossSaleValue?: number | null;
   reportedDate?: string | null;
   ageDays?: number | null;
@@ -286,6 +311,78 @@ export interface LivePriceComparison {
   refreshStatus: RefreshStatusSummary;
 }
 
+export interface CostAssumptions {
+  distanceBasis: string;
+  distanceNote: string;
+  transportRatePerQuintalPerKm: number;
+  transportRateSource: string;
+  otherCostPerQuintal: number;
+  otherCostSource: string;
+  unit: string;
+}
+
+export interface MarketNetOption {
+  rank: number;
+  mandiId: string;
+  mandiName: string;
+  districtId: string;
+  stateId: string;
+  providerMarketName?: string | null;
+  providerMarketId?: string | null;
+  distanceKm: number;
+  distanceBasis: string;
+  variety?: string | null;
+  grade?: string | null;
+  unit: string;
+  reportedDate: string;
+  ageDays: number;
+  freshness: LiveQuoteFreshness;
+  priceClassification: DataClassification;
+  source: string;
+  modalPrice: number;
+  minPrice?: number | null;
+  maxPrice?: number | null;
+  estimatedGrossValue: number;
+  transportCostPerQuintal: number;
+  estimatedTransportCost: number;
+  explicitOtherCost: number;
+  totalEstimatedCost: number;
+  estimatedNetProceeds: number;
+  netGainVsClosest?: number | null;
+  isBestSupported: boolean;
+  isClosestComparable: boolean;
+  weatherImpact?: WeatherSignal | null;
+}
+
+export interface TimingAdviceStatus {
+  supported: boolean;
+  status: string;
+  basis: string;
+  blocker?: string | null;
+}
+
+export interface LiveMarketDecision {
+  decisionSupported: boolean;
+  recommendationType: string;
+  basedOnDatedCache: boolean;
+  comparableGroupKey?: string | null;
+  commodityName: string;
+  variety?: string | null;
+  grade?: string | null;
+  unit?: string | null;
+  unitBasis?: string | null;
+  reportedDateWindow?: string | null;
+  quantityQuintals: number;
+  bestMarket?: MarketNetOption | null;
+  closestComparableMarket?: MarketNetOption | null;
+  rankedOptions: MarketNetOption[];
+  costAssumptions: CostAssumptions;
+  timingAdvice: TimingAdviceStatus;
+  weatherCaution?: string | null;
+  assumptionsAndLimitations: string[];
+  unavailableReason?: string | null;
+}
+
 export interface AnalysisResult {
   demoMode?: boolean;
   commodity: Commodity;
@@ -299,6 +396,7 @@ export interface AnalysisResult {
   dataProvenance: DataProvenance;
   decision: DecisionOutput;
   livePriceComparison?: LivePriceComparison | null;
+  liveMarketDecision?: LiveMarketDecision | null;
 }
 
 export interface AnalysisRequest {
@@ -310,6 +408,7 @@ export interface AnalysisRequest {
   quantityQuintals: number;
   radiusKm: number;
   transportRatePerQuintalPerKm?: number;
+  otherCostPerQuintal?: number;
   demoMode?: boolean;
 }
 

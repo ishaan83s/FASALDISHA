@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 
 from app.config.settings import settings
 from app.db.models import MandiModel, MandiPriceModel, MarketRefreshRunModel
+from app.db.seed.india_catalog import EXPANDED_VERIFIED_MARKET_MAPPINGS
 from app.db.session import SessionLocal
 
 logger = logging.getLogger("fasaldisha.agmarknet")
@@ -33,6 +34,50 @@ logger = logging.getLogger("fasaldisha.agmarknet")
 AGMARKNET_SOURCE_LABEL = "AGMARKNET / data.gov.in"
 ESTABLISHED_UNIT_QUINTAL = "INR/quintal"
 SUPPORTED_PILOT_COMMODITIES: Tuple[str, ...] = ("onion", "tomato")
+SUPPORTED_COMMODITIES: Tuple[str, ...] = (
+    "onion",
+    "tomato",
+    "potato",
+    "wheat",
+    "soybean",
+    "mustard",
+    "cotton",
+)
+SUPPORTED_STATES: Tuple[str, ...] = (
+    "maharashtra",
+    "gujarat",
+    "rajasthan",
+    "madhya_pradesh",
+    "punjab",
+    "haryana",
+    "uttar_pradesh",
+    "karnataka",
+    "telangana",
+    "andhra_pradesh",
+)
+
+STATE_FILTER_NAMES: Dict[str, str] = {
+    "maharashtra": "Maharashtra",
+    "gujarat": "Gujarat",
+    "rajasthan": "Rajasthan",
+    "madhya_pradesh": "Madhya Pradesh",
+    "punjab": "Punjab",
+    "haryana": "Haryana",
+    "uttar_pradesh": "Uttar Pradesh",
+    "karnataka": "Karnataka",
+    "telangana": "Telangana",
+    "andhra_pradesh": "Andhra Pradesh",
+}
+
+COMMODITY_FILTER_NAMES: Dict[str, str] = {
+    "onion": "Onion",
+    "tomato": "Tomato",
+    "potato": "Potato",
+    "wheat": "Wheat",
+    "soybean": "Soyabean",
+    "mustard": "Mustard",
+    "cotton": "Cotton",
+}
 
 _EXPLICIT_QUINTAL_UNITS = {
     "inr/quintal",
@@ -115,15 +160,21 @@ def normalize_market_key(value: Optional[str]) -> str:
 def normalize_commodity_id(raw_commodity: Optional[str]) -> Optional[str]:
     """
     Exact commodity matching after normalization.
-    Strictly returns canonical IDs only for supported exact names (`onion`, `tomato`),
-    so related commodities like `Onion Green` are excluded cleanly.
+    Strictly maps exact supported AGMARKNET commodity names so related crops
+    like `Onion Green`, `Mustard Oil`, or `Cotton Seed` are excluded cleanly.
     """
     cleaned = normalize_whitespace(raw_commodity).lower()
-    if cleaned == "onion":
-        return "onion"
-    if cleaned == "tomato":
-        return "tomato"
-    return None
+    exact_map = {
+        "onion": "onion",
+        "tomato": "tomato",
+        "potato": "potato",
+        "wheat": "wheat",
+        "soyabean": "soybean",
+        "soybean": "soybean",
+        "mustard": "mustard",
+        "cotton": "cotton",
+    }
+    return exact_map.get(cleaned)
 
 
 def parse_agmarknet_date(raw_date: Optional[str]) -> Optional[str]:
@@ -148,52 +199,142 @@ class VerifiedMarketMapping:
     district_name: str
 
 
-# Verified Pune APMC identities from AGMARKNET / data.gov.in feasibility evidence.
-# Sub-markets are kept strictly distinct; ambiguous aliases are rejected.
-VERIFIED_MARKET_MAPPINGS: Dict[Tuple[str, str, str], VerifiedMarketMapping] = {
-    ("maharashtra", "pune", "apmc pune"): VerifiedMarketMapping(
-        mandi_id="mandi_pune_gultekdi",
-        provider_market_id="164",
-        canonical_provider_name="APMC Pune",
-        state_name="maharashtra",
-        district_name="pune",
-    ),
-    ("maharashtra", "pune", "apmc pune(gultekdi)"): VerifiedMarketMapping(
-        mandi_id="mandi_pune_gultekdi",
-        provider_market_id="164",
-        canonical_provider_name="APMC Pune",
-        state_name="maharashtra",
-        district_name="pune",
-    ),
-    ("maharashtra", "pune", "pune(pimpri)"): VerifiedMarketMapping(
-        mandi_id="mandi_pune_pimpri",
-        provider_market_id="2148",
-        canonical_provider_name="Pune(Pimpri)",
-        state_name="maharashtra",
-        district_name="pune",
-    ),
-    ("maharashtra", "pune", "apmc pune(pimpri)"): VerifiedMarketMapping(
-        mandi_id="mandi_pune_pimpri",
-        provider_market_id="2148",
-        canonical_provider_name="Pune(Pimpri)",
-        state_name="maharashtra",
-        district_name="pune",
-    ),
-    ("maharashtra", "pune", "pune(moshi)"): VerifiedMarketMapping(
-        mandi_id="mandi_pune_moshi",
-        provider_market_id="3450",
-        canonical_provider_name="Pune(Moshi)",
-        state_name="maharashtra",
-        district_name="pune",
-    ),
-    ("maharashtra", "pune", "apmc pune(moshi)"): VerifiedMarketMapping(
-        mandi_id="mandi_pune_moshi",
-        provider_market_id="3450",
-        canonical_provider_name="Pune(Moshi)",
-        state_name="maharashtra",
-        district_name="pune",
-    ),
-}
+# Verified APMC identities across Maharashtra, Gujarat, and Rajasthan from AGMARKNET / data.gov.in.
+# Sub-markets are kept strictly distinct; ambiguous combined aliases are rejected.
+def _build_verified_market_mappings() -> Dict[Tuple[str, str, str], VerifiedMarketMapping]:
+    entries = [
+        # Maharashtra — Pune (sub-yards kept strictly separate)
+        ("maharashtra", "pune", "apmc pune", "mandi_pune_gultekdi", "164", "APMC Pune"),
+        ("maharashtra", "pune", "apmc pune(gultekdi)", "mandi_pune_gultekdi", "164", "APMC Pune"),
+        ("maharashtra", "pune", "pune(pimpri)", "mandi_pune_pimpri", "2148", "Pune(Pimpri)"),
+        ("maharashtra", "pune", "apmc pune(pimpri)", "mandi_pune_pimpri", "2148", "Pune(Pimpri)"),
+        ("maharashtra", "pune", "pune(moshi)", "mandi_pune_moshi", "3450", "Pune(Moshi)"),
+        ("maharashtra", "pune", "apmc pune(moshi)", "mandi_pune_moshi", "3450", "Pune(Moshi)"),
+        ("maharashtra", "pune", "khed(chakan)", "mandi_pune_chakan", "mh-pune-chakan", "Khed(Chakan)"),
+        ("maharashtra", "pune", "chakan", "mandi_pune_chakan", "mh-pune-chakan", "Khed(Chakan)"),
+        ("maharashtra", "pune", "shirur", "mandi_pune_shirur", "mh-pune-shirur", "Shirur"),
+        ("maharashtra", "pune", "junnar(narayangaon)", "mandi_pune_junnar", "mh-pune-junnar", "Junnar(Narayangaon)"),
+        ("maharashtra", "pune", "narayangaon", "mandi_pune_junnar", "mh-pune-junnar", "Junnar(Narayangaon)"),
+        ("maharashtra", "pune", "baramati", "mandi_pune_baramati", "mh-pune-baramati", "Baramati"),
+        # Maharashtra — Ahmednagar/Ahilyanagar, Nashik, Solapur, Nagpur, Kolhapur, Chhatrapati Sambhajinagar
+        ("maharashtra", "ahmednagar", "ahmednagar", "mandi_ahmednagar", "mh-ahmednagar", "Ahmednagar"),
+        ("maharashtra", "ahilyanagar", "ahmednagar", "mandi_ahmednagar", "mh-ahmednagar", "Ahmednagar"),
+        ("maharashtra", "ahilyanagar", "apmc ahilyanagar", "mandi_ahmednagar", "mh-ahmednagar", "APMC Ahilyanagar"),
+        ("maharashtra", "ahmednagar", "apmc ahilyanagar", "mandi_ahmednagar", "mh-ahmednagar", "APMC Ahilyanagar"),
+        ("maharashtra", "ahmednagar", "shrigonda", "mandi_shrigonda", "mh-shrigonda", "Shrigonda"),
+        ("maharashtra", "ahilyanagar", "shrigonda", "mandi_shrigonda", "mh-shrigonda", "Shrigonda"),
+        ("maharashtra", "nashik", "lasalgaon", "mandi_nashik_lasalgaon", "mh-lasalgaon", "Lasalgaon"),
+        ("maharashtra", "nashik", "apmc lasalgaon", "mandi_nashik_lasalgaon", "mh-lasalgaon", "APMC Lasalgaon"),
+        ("maharashtra", "nashik", "lasalgaon(vinchur)", "mandi_nashik_lasalgaon", "mh-lasalgaon", "Lasalgaon(Vinchur)"),
+        ("maharashtra", "nashik", "pimpalgaon", "mandi_nashik_pimpalgaon", "mh-pimpalgaon", "Pimpalgaon"),
+        ("maharashtra", "nashik", "pimpalgaon baswant", "mandi_nashik_pimpalgaon", "mh-pimpalgaon", "Pimpalgaon Baswant"),
+        ("maharashtra", "nashik", "apmc pimpalgaon baswant", "mandi_nashik_pimpalgaon", "mh-pimpalgaon", "APMC Pimpalgaon Baswant"),
+        ("maharashtra", "solapur", "solapur", "mandi_solapur", "mh-solapur", "Solapur"),
+        ("maharashtra", "solapur", "apmc solapur", "mandi_solapur", "mh-solapur", "APMC Solapur"),
+        ("maharashtra", "nagpur", "nagpur", "mandi_nagpur", "mh-nagpur", "Nagpur"),
+        ("maharashtra", "nagpur", "apmc nagpur", "mandi_nagpur", "mh-nagpur", "APMC Nagpur"),
+        ("maharashtra", "nagpur", "nagpur(kalamna)", "mandi_nagpur", "mh-nagpur", "Nagpur(Kalamna)"),
+        ("maharashtra", "kolhapur", "kolhapur", "mandi_kolhapur", "mh-kolhapur", "Kolhapur"),
+        ("maharashtra", "kolhapur", "apmc kolhapur", "mandi_kolhapur", "mh-kolhapur", "APMC Kolhapur"),
+        ("maharashtra", "aurangabad", "aurangabad", "mandi_csn", "mh-csn", "Chhatrapati Sambhajinagar"),
+        ("maharashtra", "chhatrapati sambhajinagar", "chhatrapati sambhajinagar", "mandi_csn", "mh-csn", "Chhatrapati Sambhajinagar"),
+        ("maharashtra", "chhatrapati sambhajinagar", "apmc chhatrapati sambhajinagar", "mandi_csn", "mh-csn", "APMC Chhatrapati Sambhajinagar"),
+        ("maharashtra", "chhatrapati sambhajinagar", "apmc chattrapati sambhajinagar", "mandi_csn", "mh-csn", "APMC Chattrapati Sambhajinagar"),
+        ("maharashtra", "chattrapati sambhajinagar", "apmc chattrapati sambhajinagar", "mandi_csn", "mh-csn", "APMC Chattrapati Sambhajinagar"),
+        # Gujarat (distinct physical yards kept strictly separate; Vasana & Kadi Cotton Yard never conflated)
+        ("gujarat", "ahmedabad", "ahmedabad", "mandi_ahmedabad_jamalpur", "gj-ahmedabad", "Ahmedabad"),
+        ("gujarat", "ahmedabad", "ahmedabad(chimanbhai patal market vasana) apmc", "mandi_ahmedabad_vasana", "gj-ahm-vasana", "Ahmedabad(Chimanbhai Patal Market Vasana) APMC"),
+        ("gujarat", "ahmedabad", "ahmedabad(chimanbhai patel market vasana) apmc", "mandi_ahmedabad_vasana", "gj-ahm-vasana", "Ahmedabad(Chimanbhai Patel Market Vasana) APMC"),
+        ("gujarat", "ahmedabad", "viramgam", "mandi_viramgam", "gj-viramgam", "Viramgam"),
+        ("gujarat", "ahmedabad", "viramgam apmc", "mandi_viramgam", "gj-viramgam", "Viramgam APMC"),
+        ("gujarat", "ahmedabad", "dhandhuka", "mandi_dhandhuka", "gj-dhandhuka", "Dhandhuka"),
+        ("gujarat", "ahmedabad", "dhandhuka apmc", "mandi_dhandhuka", "gj-dhandhuka", "Dhandhuka APMC"),
+        ("gujarat", "ahmedabad", "bavla", "mandi_bavla", "gj-bavla", "Bavla"),
+        ("gujarat", "ahmedabad", "apmc bavla", "mandi_bavla", "gj-bavla", "Bavla"),
+        ("gujarat", "ahmedabad", "bavla apmc", "mandi_bavla", "gj-bavla", "Bavla APMC"),
+        ("gujarat", "ahmedabad", "dholka", "mandi_dholka", "gj-dholka", "Dholka"),
+        ("gujarat", "ahmedabad", "apmc dholka", "mandi_dholka", "gj-dholka", "Dholka"),
+        ("gujarat", "ahmedabad", "dholka apmc", "mandi_dholka", "gj-dholka", "Dholka APMC"),
+        ("gujarat", "ahmedabad", "sanand", "mandi_sanand", "gj-sanand", "Sanand"),
+        ("gujarat", "ahmedabad", "apmc sanand", "mandi_sanand", "gj-sanand", "Sanand"),
+        ("gujarat", "ahmedabad", "sanand apmc", "mandi_sanand", "gj-sanand", "Sanand APMC"),
+        ("gujarat", "mehsana", "kadi", "mandi_kadi", "gj-kadi", "Kadi"),
+        ("gujarat", "mehsana", "apmc kadi", "mandi_kadi", "gj-kadi", "Kadi"),
+        ("gujarat", "mehsana", "kadi apmc", "mandi_kadi", "gj-kadi", "Kadi APMC"),
+        ("gujarat", "mahesana", "kadi", "mandi_kadi", "gj-kadi", "Kadi"),
+        ("gujarat", "mehsana", "kadi(kadi cotton yard) apmc", "mandi_kadi_cotton_yard", "gj-kadi-cotton", "Kadi(Kadi cotton Yard) APMC"),
+        ("gujarat", "mahesana", "kadi(kadi cotton yard) apmc", "mandi_kadi_cotton_yard", "gj-kadi-cotton", "Kadi(Kadi cotton Yard) APMC"),
+        ("gujarat", "mehsana", "unjha", "mandi_unjha", "gj-unjha", "Unjha"),
+        ("gujarat", "mehsana", "apmc unjha", "mandi_unjha", "gj-unjha", "Unjha"),
+        ("gujarat", "mehsana", "unjha apmc", "mandi_unjha", "gj-unjha", "Unjha APMC"),
+        ("gujarat", "mahesana", "unjha", "mandi_unjha", "gj-unjha", "Unjha"),
+        ("gujarat", "surat", "surat", "mandi_surat", "gj-surat", "Surat"),
+        ("gujarat", "surat", "surat apmc", "mandi_surat", "gj-surat", "Surat APMC"),
+        ("gujarat", "rajkot", "rajkot", "mandi_rajkot", "gj-rajkot", "Rajkot"),
+        ("gujarat", "rajkot", "rajkot apmc", "mandi_rajkot", "gj-rajkot", "Rajkot APMC"),
+        ("gujarat", "rajkot", "gondal", "mandi_gondal", "gj-gondal", "Gondal"),
+        ("gujarat", "rajkot", "gondal apmc", "mandi_gondal", "gj-gondal", "Gondal APMC"),
+        ("gujarat", "rajkot", "jetpur(dist.rajkot) apmc", "mandi_jetpur", "gj-jetpur", "Jetpur(Dist.Rajkot) APMC"),
+        ("gujarat", "rajkot", "jasdan", "mandi_jasdan", "gj-jasdan", "Jasdan"),
+        ("gujarat", "rajkot", "jasdan apmc", "mandi_jasdan", "gj-jasdan", "JASDAN APMC"),
+        ("gujarat", "rajkot", "dhoraji", "mandi_dhoraji", "gj-dhoraji", "Dhoraji"),
+        ("gujarat", "rajkot", "dhoraji apmc", "mandi_dhoraji", "gj-dhoraji", "Dhoraji APMC"),
+        ("gujarat", "vadodara", "vadodara", "mandi_vadodara", "gj-vadodara", "Vadodara"),
+        ("gujarat", "vadodara", "vadodara apmc", "mandi_vadodara", "gj-vadodara", "Vadodara APMC"),
+        ("gujarat", "junagadh", "junagadh", "mandi_junagadh", "gj-junagadh", "Junagadh"),
+        ("gujarat", "junagadh", "junagadh apmc", "mandi_junagadh", "gj-junagadh", "Junagadh APMC"),
+        # Rajasthan
+        ("rajasthan", "kota", "kota", "mandi_kota_bhamashah", "rj-kota", "Kota"),
+        ("rajasthan", "kota", "kota apmc", "mandi_kota_bhamashah", "rj-kota", "Kota APMC"),
+        ("rajasthan", "kota", "kota(fv)", "mandi_kota_bhamashah", "rj-kota", "Kota"),
+        ("rajasthan", "kota", "kota(grain)", "mandi_kota_bhamashah", "rj-kota", "Kota"),
+        ("rajasthan", "kota", "ramganjmandi", "mandi_ramganjmandi", "rj-ramganjmandi", "Ramganjmandi"),
+        ("rajasthan", "kota", "ramganjmandi apmc", "mandi_ramganjmandi", "rj-ramganjmandi", "Ramganjmandi APMC"),
+        ("rajasthan", "kota", "ramganj mandi", "mandi_ramganjmandi", "rj-ramganjmandi", "Ramganjmandi"),
+        ("rajasthan", "kota", "ramganj mandi apmc", "mandi_ramganjmandi", "rj-ramganjmandi", "Ramganjmandi APMC"),
+        ("rajasthan", "bundi", "bundi", "mandi_bundi", "rj-bundi", "Bundi"),
+        ("rajasthan", "bundi", "apmc bundi", "mandi_bundi", "rj-bundi", "Bundi"),
+        ("rajasthan", "bundi", "bundi apmc", "mandi_bundi", "rj-bundi", "Bundi APMC"),
+        ("rajasthan", "bundi", "keshoraipatan", "mandi_keshoraipatan", "rj-keshoraipatan", "Keshoraipatan"),
+        ("rajasthan", "bundi", "keshoraipatan apmc", "mandi_keshoraipatan", "rj-keshoraipatan", "Keshoraipatan APMC"),
+        ("rajasthan", "bundi", "dei", "mandi_dei", "rj-dei", "Dei"),
+        ("rajasthan", "bundi", "dei apmc", "mandi_dei", "rj-dei", "Dei APMC"),
+        ("rajasthan", "baran", "baran", "mandi_baran", "rj-baran", "Baran"),
+        ("rajasthan", "baran", "apmc baran", "mandi_baran", "rj-baran", "Baran"),
+        ("rajasthan", "baran", "baran apmc", "mandi_baran", "rj-baran", "Baran APMC"),
+        ("rajasthan", "baran", "atru", "mandi_atru", "rj-atru", "Atru"),
+        ("rajasthan", "baran", "atru apmc", "mandi_atru", "rj-atru", "Atru APMC"),
+        ("rajasthan", "jaipur", "jaipur(f&v)", "mandi_jaipur_muhana", "rj-jaipur-muhana", "Jaipur(F&V)"),
+        ("rajasthan", "jaipur", "jaipur(muhana)", "mandi_jaipur_muhana", "rj-jaipur-muhana", "Jaipur(F&V)"),
+        ("rajasthan", "jaipur", "jaipur(grain)", "mandi_jaipur_muhana", "rj-jaipur-muhana", "Jaipur(Grain)"),
+        ("rajasthan", "jaipur", "chomu", "mandi_jaipur_chomu", "rj-chomu", "Chomu"),
+        ("rajasthan", "jaipur", "chomu(f&v)", "mandi_jaipur_chomu", "rj-chomu", "Chomu"),
+        ("rajasthan", "alwar", "alwar", "mandi_alwar", "rj-alwar", "Alwar"),
+        ("rajasthan", "jodhpur", "jodhpur(grain)", "mandi_jodhpur", "rj-jodhpur", "Jodhpur(Grain)"),
+        ("rajasthan", "jodhpur", "jodhpur(f&v)", "mandi_jodhpur", "rj-jodhpur", "Jodhpur(F&V)"),
+        ("rajasthan", "jodhpur", "jodhpur", "mandi_jodhpur", "rj-jodhpur", "Jodhpur"),
+        ("rajasthan", "sikar", "sikar", "mandi_sikar", "rj-sikar", "Sikar"),
+        ("rajasthan", "bikaner", "bikaner", "mandi_bikaner", "rj-bikaner", "Bikaner"),
+    ]
+    for st, dist, mkt, mid in EXPANDED_VERIFIED_MARKET_MAPPINGS:
+        entries.append(
+            (st, dist, normalize_market_key(mkt), mid, f"{st[:2]}-{mid.replace('mandi_', '')}", mkt.title())
+        )
+    return {
+        (st, dist, normalize_market_key(mkt)): VerifiedMarketMapping(
+            mandi_id=mid,
+            provider_market_id=pid,
+            canonical_provider_name=cname,
+            state_name=st,
+            district_name=dist,
+        )
+        for st, dist, mkt, mid, pid, cname in entries
+    }
+
+
+VERIFIED_MARKET_MAPPINGS: Dict[Tuple[str, str, str], VerifiedMarketMapping] = (
+    _build_verified_market_mappings()
+)
 
 AMBIGUOUS_MARKET_NAMES = {
     "pune",
@@ -204,6 +345,8 @@ AMBIGUOUS_MARKET_NAMES = {
     "pune sub-market",
     "pimpri moshi",
     "pune(pimpri/moshi)",
+    "jaipur",
+    "ahmedabad(bavla/dholka)",
 }
 
 
@@ -263,6 +406,55 @@ def resolve_provider_market(
     )
 
 
+# Per-commodity wholesale quintal lower sanity bounds used ONLY when upstream AGMARKNET
+# payloads omit an explicit unit field (never applying raw vegetable bounds blindly to
+# grains, oilseeds, or cotton).
+COMMODITY_MIN_QUINTAL_MODAL: Dict[str, float] = {
+    "onion": 100.0,
+    "tomato": 100.0,
+    "potato": 100.0,
+    "wheat": 500.0,
+    "soybean": 1000.0,
+    "mustard": 1000.0,
+    "cotton": 1000.0,
+}
+
+UNIT_PROVENANCE_EXPLICIT = "UPSTREAM_EXPLICIT"
+UNIT_PROVENANCE_OMITTED_CONVENTION = "UPSTREAM_OMITTED_CONVENTION"
+
+
+def inspect_quintal_unit(
+    record: Dict[str, Any],
+    commodity_id: str,
+    min_price: float,
+    modal_price: float,
+    max_price: float,
+) -> Tuple[Optional[str], Optional[str], str]:
+    """
+    Validate and establish `INR/quintal` unit and track whether upstream explicitly supplied
+    unit metadata (`UPSTREAM_EXPLICIT`) or omitted it (`UPSTREAM_OMITTED_CONVENTION`).
+    """
+    explicit_unit = normalize_whitespace(record.get("unit") or record.get("price_unit")).lower()
+    if explicit_unit:
+        if explicit_unit in _EXPLICIT_QUINTAL_UNITS:
+            return ESTABLISHED_UNIT_QUINTAL, None, UNIT_PROVENANCE_EXPLICIT
+        return None, f"unsupported_unit:{explicit_unit}", "UNESTABLISHED"
+
+    if commodity_id not in SUPPORTED_COMMODITIES or commodity_id not in COMMODITY_MIN_QUINTAL_MODAL:
+        return None, f"unit_not_established_for_commodity:{commodity_id}", "UNESTABLISHED"
+
+    min_expected_modal = COMMODITY_MIN_QUINTAL_MODAL[commodity_id]
+    if (
+        modal_price < min_expected_modal
+        or min_price <= 0.0
+        or max_price < modal_price
+        or modal_price < min_price
+    ):
+        return None, "unit_not_established_or_price_anomaly", "UNESTABLISHED"
+
+    return ESTABLISHED_UNIT_QUINTAL, None, UNIT_PROVENANCE_OMITTED_CONVENTION
+
+
 def establish_quintal_unit(
     record: Dict[str, Any],
     commodity_id: str,
@@ -270,25 +462,15 @@ def establish_quintal_unit(
     modal_price: float,
     max_price: float,
 ) -> Tuple[Optional[str], Optional[str]]:
-    """
-    Validate and establish `INR/quintal` unit according to documented AGMARKNET convention.
-    Excludes explicit non-quintal quotes and omitted-unit scale outliers (`modal_price < 100`).
-    """
-    explicit_unit = normalize_whitespace(record.get("unit") or record.get("price_unit")).lower()
-    if explicit_unit:
-        if explicit_unit in _EXPLICIT_QUINTAL_UNITS:
-            return ESTABLISHED_UNIT_QUINTAL, None
-        return None, f"unsupported_unit:{explicit_unit}"
-
-    if commodity_id not in SUPPORTED_PILOT_COMMODITIES:
-        return None, f"unit_not_established_for_commodity:{commodity_id}"
-
-    # AGMARKNET 9ef84268 omits unit on wholesale quintal quotes, whereas retail/bundle rows
-    # (e.g. Rs 15-20) indicate non-quintal pricing that cannot safely be labeled INR/quintal.
-    if modal_price < 100.0 or min_price <= 0.0 or max_price < modal_price or modal_price < min_price:
-        return None, "unit_not_established_or_price_anomaly"
-
-    return ESTABLISHED_UNIT_QUINTAL, None
+    """Backward-compatible wrapper returning `(unit, error_reason)`."""
+    unit, err, _ = inspect_quintal_unit(
+        record=record,
+        commodity_id=commodity_id,
+        min_price=min_price,
+        modal_price=modal_price,
+        max_price=max_price,
+    )
+    return unit, err
 
 
 def _parse_positive_float(val: Any) -> Optional[float]:
@@ -363,19 +545,20 @@ class AgmarknetClient:
         self,
         client: httpx.Client,
         state: str,
-        district: str,
+        district: Optional[str],
         commodity: str,
         offset: int,
     ) -> Dict[str, Any]:
         endpoint = self.relay_url or f"{self.base_url}/{self.resource_id}"
-        params = {
+        params: Dict[str, Any] = {
             "format": "json",
             "limit": self.page_limit,
             "offset": offset,
             "filters[state]": state,
-            "filters[district]": district,
             "filters[commodity]": commodity,
         }
+        if district:
+            params["filters[district]"] = district
         headers = None
         if self.relay_url:
             headers = {"Authorization": f"Bearer {self.relay_token}"}
@@ -431,7 +614,7 @@ class AgmarknetClient:
         self,
         commodity_name: str,
         state: str = "Maharashtra",
-        district: str = "Pune",
+        district: Optional[str] = "Pune",
         max_pages: int = 20,
     ) -> FetchBatchResult:
         """Fetch all paginated spot records for one commodity/district."""
@@ -507,6 +690,7 @@ class ValidatedQuote:
     variety: str
     grade: str
     unit: str
+    unit_provenance: str
     source: str
     fetched_at: datetime
 
@@ -569,7 +753,7 @@ class AgmarknetRefreshService:
                 _skip("invalid_price_values")
                 continue
 
-            unit, unit_err = establish_quintal_unit(
+            unit, unit_err, unit_provenance = inspect_quintal_unit(
                 record=record,
                 commodity_id=commodity_id,
                 min_price=min_p,
@@ -595,6 +779,7 @@ class AgmarknetRefreshService:
                 variety=variety,
                 grade=grade,
                 unit=unit,
+                unit_provenance=unit_provenance,
                 source=AGMARKNET_SOURCE_LABEL,
                 fetched_at=fetched_at,
             )
@@ -619,6 +804,8 @@ class AgmarknetRefreshService:
         target_commodities: List[str],
         started_at: datetime,
         finished_at: datetime,
+        target_state: str = "Maharashtra",
+        target_district: Optional[str] = "Pune",
         pages_fetched: int = 0,
         records_fetched: int = 0,
         quotes_stored: int = 0,
@@ -630,8 +817,8 @@ class AgmarknetRefreshService:
             provider="AGMARKNET",
             resource_id=settings.DATA_GOV_RESOURCE_ID_AGMARKNET,
             status=status,
-            target_state="Maharashtra",
-            target_district="Pune",
+            target_state=target_state,
+            target_district=target_district or "ALL",
             target_commodities=list(target_commodities),
             pages_fetched=pages_fetched,
             records_fetched=records_fetched,
@@ -648,36 +835,50 @@ class AgmarknetRefreshService:
         return run
 
     @classmethod
-    def refresh_pune_spot_prices(
+    def refresh_spot_prices(
         cls,
         db: Optional[Session] = None,
-        commodities: Sequence[str] = SUPPORTED_PILOT_COMMODITIES,
+        states: Sequence[str] = SUPPORTED_STATES,
+        commodities: Sequence[str] = SUPPORTED_COMMODITIES,
+        district: Optional[str] = None,
         client: Optional[AgmarknetClient] = None,
     ) -> RefreshOutcome:
         """
-        Execute an atomic, idempotent Pune spot price refresh for Onion and Tomato.
+        Execute an atomic, idempotent spot price refresh across supported states & commodities.
         Failed or incomplete fetches preserve every prior stored quote untouched.
         """
         own_session = db is None
         session = db or SessionLocal()
         started_at = datetime.now(timezone.utc)
-        target_ids = [c.lower().strip() for c in commodities if c.lower().strip() in {"onion", "tomato"}]
-        if not target_ids:
-            target_ids = list(SUPPORTED_PILOT_COMMODITIES)
+        target_states = [
+            s.lower().strip() for s in states if s.lower().strip() in STATE_FILTER_NAMES
+        ]
+        if not target_states:
+            target_states = list(SUPPORTED_STATES)
 
+        target_ids = [
+            c.lower().strip() for c in commodities if c.lower().strip() in COMMODITY_FILTER_NAMES
+        ]
+        if not target_ids:
+            target_ids = list(SUPPORTED_COMMODITIES)
+
+        state_label = ",".join(STATE_FILTER_NAMES[s] for s in target_states)
+        district_label = normalize_whitespace(district) or "ALL"
         agmarknet_client = client or AgmarknetClient()
 
         try:
             batches: List[FetchBatchResult] = []
-            for comm_id in target_ids:
-                filter_name = "Onion" if comm_id == "onion" else "Tomato"
-                batches.append(
-                    agmarknet_client.fetch_spot_records(
-                        commodity_name=filter_name,
-                        state="Maharashtra",
-                        district="Pune",
+            for state_id in target_states:
+                state_filter = STATE_FILTER_NAMES[state_id]
+                for comm_id in target_ids:
+                    filter_name = COMMODITY_FILTER_NAMES[comm_id]
+                    batches.append(
+                        agmarknet_client.fetch_spot_records(
+                            commodity_name=filter_name,
+                            state=state_filter,
+                            district=district,
+                        )
                     )
-                )
 
             fetched_at = datetime.now(timezone.utc)
             all_raw_records: List[Dict[str, Any]] = []
@@ -731,6 +932,7 @@ class AgmarknetRefreshService:
                     existing.provider_market_id = q.provider_market_id
                     existing.variety = q.variety
                     existing.grade = q.grade
+                    existing.unit_provenance = q.unit_provenance
                     existing.source_classification = "REAL"
                     existing.fetched_at = q.fetched_at
                 else:
@@ -748,6 +950,7 @@ class AgmarknetRefreshService:
                             variety=q.variety,
                             grade=q.grade,
                             unit=q.unit,
+                            unit_provenance=q.unit_provenance,
                             source=q.source,
                             fetched_at=q.fetched_at,
                         )
@@ -760,8 +963,8 @@ class AgmarknetRefreshService:
                 provider="AGMARKNET",
                 resource_id=agmarknet_client.resource_id,
                 status="SUCCESS",
-                target_state="Maharashtra",
-                target_district="Pune",
+                target_state=state_label,
+                target_district=district_label,
                 target_commodities=target_ids,
                 pages_fetched=total_pages,
                 records_fetched=len(all_raw_records),
@@ -780,11 +983,11 @@ class AgmarknetRefreshService:
                 "IMPORTED_QUOTES" if stored_count > 0 else "ZERO_USABLE_QUOTES"
             )
             summary = (
-                f"Imported or updated {stored_count} usable quote(s) "
+                f"Imported or updated {stored_count} usable quote(s) across {state_label} "
                 f"(fetched={len(all_raw_records)}, skipped={skipped_total})."
                 if stored_count > 0
                 else (
-                    f"Feed succeeded with 0 usable quotes "
+                    f"Feed succeeded with 0 usable quotes across {state_label} "
                     f"(fetched={len(all_raw_records)}, skipped={skipped_total}); "
                     "prior cached quotes preserved."
                 )
@@ -815,6 +1018,8 @@ class AgmarknetRefreshService:
                 target_commodities=target_ids,
                 started_at=started_at,
                 finished_at=finished_at,
+                target_state=state_label,
+                target_district=district_label,
                 error_message=sanitized,
             )
             return RefreshOutcome(
@@ -839,6 +1044,8 @@ class AgmarknetRefreshService:
                 target_commodities=target_ids,
                 started_at=started_at,
                 finished_at=finished_at,
+                target_state=state_label,
+                target_district=district_label,
                 error_message=sanitized,
             )
             return RefreshOutcome(
@@ -856,7 +1063,32 @@ class AgmarknetRefreshService:
             if own_session:
                 session.close()
 
+    @classmethod
+    def refresh_pune_spot_prices(
+        cls,
+        db: Optional[Session] = None,
+        commodities: Sequence[str] = SUPPORTED_PILOT_COMMODITIES,
+        client: Optional[AgmarknetClient] = None,
+    ) -> RefreshOutcome:
+        """
+        Execute an atomic, idempotent Pune spot price refresh for Onion and Tomato.
+        Preserved compatibility wrapper over `refresh_spot_prices`.
+        """
+        target_ids = [c.lower().strip() for c in commodities if c.lower().strip() in {"onion", "tomato"}]
+        if not target_ids:
+            target_ids = list(SUPPORTED_PILOT_COMMODITIES)
+        return cls.refresh_spot_prices(
+            db=db,
+            states=("maharashtra",),
+            commodities=target_ids,
+            district="Pune",
+            client=client,
+        )
+
 
 def run_scheduled_mandi_price_refresh() -> RefreshOutcome:
     """Scheduler-compatible entry point for periodic background mandi price refreshes."""
-    return AgmarknetRefreshService.refresh_pune_spot_prices()
+    return AgmarknetRefreshService.refresh_spot_prices(
+        states=settings.AGMARKNET_REFRESH_STATES,
+        commodities=settings.AGMARKNET_REFRESH_COMMODITIES,
+    )

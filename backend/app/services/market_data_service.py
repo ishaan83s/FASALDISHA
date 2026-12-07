@@ -283,6 +283,13 @@ class MarketDataService:
                         f"Dated last-known quote preserved from {row.price_date} ({age_days} days old)."
                     )
 
+                row_unit_basis = getattr(row, "unit_provenance", None) or "UPSTREAM_OMITTED_CONVENTION"
+                if row_unit_basis != "UPSTREAM_EXPLICIT":
+                    status_reason = (
+                        f"{status_reason} Upstream feed omitted unit; INR/quintal convention "
+                        "applied under per-commodity wholesale bounds."
+                    )
+
                 gross_val = round(row.modal_price * quantity_quintals, 2)
                 obs = LivePriceObservation(
                     mandi_id=mandi_model.mandi_id,
@@ -301,6 +308,7 @@ class MarketDataService:
                     modal_price=row.modal_price,
                     max_price=row.max_price,
                     unit=row.unit,
+                    unit_basis=row_unit_basis,
                     estimated_gross_sale_value=gross_val,
                     reported_date=row.price_date,
                     age_days=age_days,
@@ -378,7 +386,11 @@ class MarketDataService:
                 )
 
         comparable_groups.sort(
-            key=lambda g: (g.comparable_mandi_count, g.reported_date_window),
+            key=lambda g: (
+                1 if any(q.freshness == LiveQuoteFreshness.CURRENT for q in g.quotes) else 0,
+                g.comparable_mandi_count,
+                g.reported_date_window,
+            ),
             reverse=True,
         )
 
@@ -432,6 +444,13 @@ class MarketDataService:
                     "At least 2 distinct markets must share matching crop, variety, grade, compatible unit, and comparable reporting date."
                 )
 
+        scope_note = LIVE_COMPARISON_SCOPE_NOTE
+        if any(q.unit_basis and q.unit_basis != "UPSTREAM_EXPLICIT" for q in available_quotes):
+            scope_note = (
+                f"{LIVE_COMPARISON_SCOPE_NOTE} Upstream feed omitted row-level unit metadata; "
+                "INR/quintal convention is disclosed explicitly under per-commodity wholesale sanity bounds."
+            )
+
         return LivePriceComparison(
             title="Reported Mandi Price Comparison",
             commodity_id=commodity.commodity_id,
@@ -442,7 +461,7 @@ class MarketDataService:
             comparison_available=comparison_available,
             comparable_mandi_count=comparable_mandi_count,
             unavailable_reason=unavailable_reason,
-            scope_note=LIVE_COMPARISON_SCOPE_NOTE,
+            scope_note=scope_note,
             comparable_groups=comparable_groups,
             observations=observations,
             refresh_status=refresh_status,

@@ -19,7 +19,7 @@ export const WeatherAlert: React.FC<WeatherAlertProps> = ({ weather }) => {
           <span className="font-bold text-gray-800 dark:text-gray-200 block">
             Weather Signal Unavailable
           </span>
-          <span>Live meteorological radar feed offline; decision relies on baseline transport and perishability models.</span>
+          <span>Open-Meteo point weather is offline; local weather risk cannot be verified.</span>
         </div>
       </div>
     );
@@ -51,7 +51,7 @@ export const WeatherAlert: React.FC<WeatherAlertProps> = ({ weather }) => {
       <div className="flex-1 space-y-1">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="font-bold uppercase tracking-wider text-[11px]">
-            {isSevere ? 'Severe Weather / Road Alert Active' : isModerate ? 'Moderate Weather Caution' : 'Optimal Weather & Transit Conditions'}
+            {isSevere ? 'Severe Point Weather Alert' : isModerate ? 'Moderate Weather Caution' : 'Clear Point Weather (Origin)'}
           </span>
           <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-black/10 dark:bg-white/10 uppercase">
             Source: {weather.classification}
@@ -68,7 +68,7 @@ export const WeatherAlert: React.FC<WeatherAlertProps> = ({ weather }) => {
           </div>
         ) : (
           <p className="text-xs opacity-90">
-            No active transit disruptions detected. {weather.sourceLabel}
+            No severe weather alerts reported at origin point. Road transit safety is not verified. ({weather.sourceLabel})
           </p>
         )}
       </div>

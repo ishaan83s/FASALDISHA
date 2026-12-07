@@ -64,6 +64,7 @@ const RISK_MAP: Record<RiskLevel | string, { en: string; hi: string }> = {
   MODERATE: { en: 'MODERATE RISK', hi: 'मध्यम जोखिम' },
   HIGH: { en: 'HIGH RISK', hi: 'उच्च जोखिम' },
   CRITICAL: { en: 'CRITICAL RISK', hi: 'अत्यधिक जोखिम' },
+  UNAVAILABLE: { en: 'UNAVAILABLE', hi: 'अनुपलब्ध' },
 };
 
 // Known Demand Levels
@@ -91,6 +92,17 @@ const STATE_MAP: Record<string, { en: string; hi: string }> = {
   madhyapradesh: { en: 'Madhya Pradesh', hi: 'मध्य प्रदेश' },
   punjab: { en: 'Punjab', hi: 'पंजाब' },
   haryana: { en: 'Haryana', hi: 'हरियाणा' },
+  uttarpradesh: { en: 'Uttar Pradesh', hi: 'उत्तर प्रदेश' },
+  karnataka: { en: 'Karnataka', hi: 'कर्नाटक' },
+  telangana: { en: 'Telangana', hi: 'तेलंगाना' },
+  andhrapradesh: { en: 'Andhra Pradesh', hi: 'आंध्र प्रदेश' },
+  bihar: { en: 'Bihar', hi: 'बिहार' },
+  westbengal: { en: 'West Bengal', hi: 'पश्चिम बंगाल' },
+  tamilnadu: { en: 'Tamil Nadu', hi: 'तमिलनाडु' },
+  kerala: { en: 'Kerala', hi: 'केरल' },
+  delhi: { en: 'Delhi', hi: 'दिल्ली' },
+  odisha: { en: 'Odisha', hi: 'ओडिशा' },
+  chhattisgarh: { en: 'Chhattisgarh', hi: 'छत्तीसगढ़' },
 };
 
 // Known Major Districts
@@ -101,13 +113,39 @@ const DISTRICT_MAP: Record<string, { en: string; hi: string }> = {
   solapur: { en: 'Solapur', hi: 'सोलापुर' },
   nagpur: { en: 'Nagpur', hi: 'नागपुर' },
   kota: { en: 'Kota', hi: 'कोटा' },
+  bundi: { en: 'Bundi', hi: 'बूंदी' },
+  baran: { en: 'Baran', hi: 'बारां' },
   jaipur: { en: 'Jaipur', hi: 'जयपुर' },
   jodhpur: { en: 'Jodhpur', hi: 'जोधपुर' },
+  alwar: { en: 'Alwar', hi: 'अलवर' },
+  sikar: { en: 'Sikar', hi: 'सीकर' },
   bikaner: { en: 'Bikaner', hi: 'बीकानेर' },
   ahmedabad: { en: 'Ahmedabad', hi: 'अहमदाबाद' },
   surat: { en: 'Surat', hi: 'सूरत' },
   rajkot: { en: 'Rajkot', hi: 'राजकोट' },
   vadodara: { en: 'Vadodara', hi: 'वडोदरा' },
+  junagadh: { en: 'Junagadh', hi: 'जूनागढ़' },
+  mehsana: { en: 'Mehsana', hi: 'मेहसाणा' },
+  kolhapur: { en: 'Kolhapur', hi: 'कोल्हापुर' },
+  chhatrapatisambhajinagar: { en: 'Chhatrapati Sambhajinagar', hi: 'छत्रपति संभाजीनगर' },
+  indore: { en: 'Indore', hi: 'इंदौर' },
+  ujjain: { en: 'Ujjain', hi: 'उज्जैन' },
+  dewas: { en: 'Dewas', hi: 'देवास' },
+  ludhiana: { en: 'Ludhiana', hi: 'लुधियाना' },
+  karnal: { en: 'Karnal', hi: 'करनाल' },
+  sirsa: { en: 'Sirsa', hi: 'सिरसा' },
+  agra: { en: 'Agra', hi: 'आगरा' },
+  kanpur: { en: 'Kanpur', hi: 'कानपुर' },
+  lucknow: { en: 'Lucknow', hi: 'लखनऊ' },
+  bengaluru: { en: 'Bengaluru', hi: 'बेंगलुरु' },
+  dharwad: { en: 'Dharwad', hi: 'धारवाड़' },
+  belagavi: { en: 'Belagavi', hi: 'बेलगावी' },
+  gadag: { en: 'Gadag', hi: 'गदग' },
+  kolar: { en: 'Kolar', hi: 'कोलार' },
+  warangal: { en: 'Warangal', hi: 'वारंगल' },
+  khammam: { en: 'Khammam', hi: 'खम्मम' },
+  kurnool: { en: 'Kurnool', hi: 'कुरनूल' },
+  guntur: { en: 'Guntur', hi: 'गुंटूर' },
 };
 
 /**
@@ -186,7 +224,7 @@ export function translateClassification(classification: DataClassification | str
  */
 export function translateState(stateIdOrName: string, lang: Language): string {
   if (!stateIdOrName) return '';
-  const key = stateIdOrName.toLowerCase().replace(/\s+/g, '');
+  const key = stateIdOrName.toLowerCase().replace(/[\s_]+/g, '');
   if (STATE_MAP[key]) {
     return STATE_MAP[key][lang];
   }
@@ -198,7 +236,7 @@ export function translateState(stateIdOrName: string, lang: Language): string {
  */
 export function translateDistrict(districtIdOrName: string, lang: Language): string {
   if (!districtIdOrName) return '';
-  const key = districtIdOrName.toLowerCase().replace(/\s+/g, '');
+  const key = districtIdOrName.toLowerCase().replace(/[\s_]+/g, '');
   if (DISTRICT_MAP[key]) {
     return DISTRICT_MAP[key][lang];
   }
@@ -307,4 +345,45 @@ export function getLocalizedDecisionReason(
   }
   return rawReason;
 }
+
+export interface WeatherConditionsDictionary {
+  clearSky: string;
+  mainlyClear: string;
+  partlyCloudy: string;
+  overcast: string;
+  fog: string;
+  drizzle: string;
+  rain: string;
+  heavyRain: string;
+  snow: string;
+  showers: string;
+  thunderstorm: string;
+}
+
+/**
+ * Maps WMO weather codes to localized condition labels using the active i18n dictionary.
+ */
+export function translateWeatherCondition(
+  weatherCode: number | null | undefined,
+  fallbackLabel: string | null | undefined,
+  conditions?: WeatherConditionsDictionary | null
+): string {
+  if (typeof weatherCode === 'number' && conditions) {
+    if (weatherCode === 0) return conditions.clearSky;
+    if (weatherCode === 1) return conditions.mainlyClear;
+    if (weatherCode === 2) return conditions.partlyCloudy;
+    if (weatherCode === 3) return conditions.overcast;
+    if (weatherCode === 45 || weatherCode === 48) return conditions.fog;
+    if (weatherCode >= 51 && weatherCode <= 57) return conditions.drizzle;
+    if (weatherCode === 65 || weatherCode === 67 || weatherCode === 82) return conditions.heavyRain;
+    if (weatherCode >= 61 && weatherCode <= 66) return conditions.rain;
+    if ((weatherCode >= 71 && weatherCode <= 77) || weatherCode === 85 || weatherCode === 86) {
+      return conditions.snow;
+    }
+    if (weatherCode >= 80 && weatherCode <= 81) return conditions.showers;
+    if (weatherCode >= 95) return conditions.thunderstorm;
+  }
+  return fallbackLabel || '';
+}
+
 

@@ -13,17 +13,11 @@ import {
 } from 'lucide-react';
 import type { LivePriceComparison, LivePriceObservation, LiveQuoteFreshness } from '../types';
 import { useLanguage } from '../i18n';
+import { formatInr } from '../utils/currency';
 
 interface LivePriceComparisonCardProps {
   comparison?: LivePriceComparison | null;
 }
-
-const formatInr = (value?: number | null): string => {
-  if (value === null || value === undefined || Number.isNaN(value)) {
-    return '—';
-  }
-  return `₹${Math.round(value).toLocaleString('en-IN')}`;
-};
 
 export const LivePriceComparisonCard: React.FC<LivePriceComparisonCardProps> = ({
   comparison,
@@ -169,6 +163,11 @@ export const LivePriceComparisonCard: React.FC<LivePriceComparisonCardProps> = (
   const unavailableMandis = comparison.observations.filter(
     (obs) => obs.freshness === 'UNAVAILABLE'
   );
+  const hasOmittedUnitConvention = comparison.observations.some(
+    (obs) =>
+      obs.freshness !== 'UNAVAILABLE' &&
+      (!obs.unitBasis || obs.unitBasis !== 'UPSTREAM_EXPLICIT')
+  );
   const refreshFailed = comparison.refreshStatus?.status === 'FAILED';
   const showComparisonReason = !comparison.comparisonAvailable && comparison.unavailableReason &&
     (!refreshFailed || availableUncompared.length > 0);
@@ -193,6 +192,11 @@ export const LivePriceComparisonCard: React.FC<LivePriceComparisonCardProps> = (
           <p className="text-xs text-slate-600 dark:text-slate-300 max-w-3xl">
             {t('livePrices.scopeNote')}
           </p>
+          {hasOmittedUnitConvention && (
+            <p className="text-[11px] font-medium text-amber-800 dark:text-amber-300 max-w-3xl">
+              {t('livePrices.unitOmittedNote')}
+            </p>
+          )}
         </div>
 
         <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-earth-50 dark:bg-slate-800/80 border border-earth-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 shrink-0">

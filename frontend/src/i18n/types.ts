@@ -41,6 +41,8 @@ export interface TranslationDictionary {
     harvestQuantityUnit: string;
     customTransportLabel: string;
     customTransportPlaceholder: string;
+    otherCostLabel: string;
+    otherCostPlaceholder: string;
     radiusLabel: string;
     maxRadiusNote: string;
     kmUnit: string;
@@ -67,6 +69,12 @@ export interface TranslationDictionary {
     selectDistrictPrompt: string;
     selectStateFirst: string;
     coordinateSearchNote: string;
+    verifiedMandisShort: string;
+    noMandiCoverageSelect: string;
+    noDistrictsMappedPrompt: string;
+    districtCoverageSummary: string;
+    noMandiCoverageTitle: string;
+    noMandiCoverageNotice: string;
   };
 
   // Location Picker & GPS
@@ -100,9 +108,9 @@ export interface TranslationDictionary {
       kotaWheatTitle: string;
       kotaWheatDesc: string;
       kotaWheatBadge: string;
-      ahmedabadCottonTitle: string;
-      ahmedabadCottonDesc: string;
-      ahmedabadCottonBadge: string;
+      ahmedabadOnionTitle: string;
+      ahmedabadOnionDesc: string;
+      ahmedabadOnionBadge: string;
     };
   };
 
@@ -166,6 +174,37 @@ export interface TranslationDictionary {
     targetMandi: string;
     kmAway: string;
     grossTransitFormula: string;
+    pauseBackgroundMotion: string;
+    playBackgroundMotion: string;
+    liveModeTag: string;
+    liveModeEyebrow: string;
+    liveModeTitle: string;
+    liveModeTitleNoDistrict: string;
+    liveModeComparableSummary: string;
+    liveModeUncomparedSummary: string;
+    liveModeNoQuotesSummary: string;
+    comparablePriceRangeLabel: string;
+    noComparableGroupValue: string;
+    liveWeatherCardLabel: string;
+    feedFreshnessLabel: string;
+    refreshStatusPrefix: string;
+    perQuintalUnit: string;
+    uncomparedCountNote: string;
+    noReportedQuotesNote: string;
+    liveDecisionTag: string;
+    liveDecisionDatedTag: string;
+    liveDecisionEyebrow: string;
+    liveDecisionSellAtTitle: string;
+    liveDecisionSellLocalTitle: string;
+    liveDecisionNetProceedsLabel: string;
+    liveDecisionNetSubtext: string;
+    liveDecisionBestMarketLabel: string;
+    liveDecisionStraightLineSubtext: string;
+    liveDecisionTimingWeatherLabel: string;
+    liveDecisionTimingWithheld: string;
+    liveDecisionActiveBoundaryTitle: string;
+    liveDecisionActiveBoundaryDesc: string;
+    liveDecisionDatedSummaryNote: string;
   };
 
   // Forecast Trend Chart (Level 3)
@@ -278,11 +317,31 @@ export interface TranslationDictionary {
     sourcePrefix: string;
     unavailableTitle: string;
     unavailableDesc: string;
+    unavailableStatusBadge: string;
     severeWeatherRoadAlert: string;
     moderateWeatherCaution: string;
     optimalConditions: string;
     noDisruptions: string;
     heavyRainAlert: string;
+    liveSourceLabel: string;
+    loadingLive: string;
+    highLowTemp: string;
+    humidityShort: string;
+    windShort: string;
+    precipShort: string;
+    conditions: {
+      clearSky: string;
+      mainlyClear: string;
+      partlyCloudy: string;
+      overcast: string;
+      fog: string;
+      drizzle: string;
+      rain: string;
+      heavyRain: string;
+      snow: string;
+      showers: string;
+      thunderstorm: string;
+    };
   };
 
   // Why Recommendation Drawer & Reasoning Panel (Level 6)
@@ -375,6 +434,39 @@ export interface TranslationDictionary {
     rupeesPerQuintal: string;
     noPriceDash: string;
     ageDaysSuffix: string;
+    unitOmittedNote: string;
+  };
+
+  // Real-Data Best Supported Market Now Decision
+  liveDecision: {
+    sectionTitle: string;
+    sectionBadge: string;
+    datedBadge: string;
+    datedBannerTitle: string;
+    datedBannerDesc: string;
+    bestChoiceBadge: string;
+    closestBaselineBadge: string;
+    marketColumn: string;
+    distanceColumn: string;
+    modalPriceColumn: string;
+    grossColumn: string;
+    transportColumn: string;
+    otherCostColumn: string;
+    netProceedsColumn: string;
+    vsClosestColumn: string;
+    straightLineSuffix: string;
+    gainPrefix: string;
+    assumptionsTitle: string;
+    distanceAssumptionLabel: string;
+    transportAssumptionLabel: string;
+    otherCostAssumptionLabel: string;
+    timingStatusLabel: string;
+    userEnteredTag: string;
+    defaultAssumedTag: string;
+    noneAssumedTag: string;
+    timingUnavailableValue: string;
+    weatherCautionPrefix: string;
+    unitOmittedNote: string;
   };
 }
 

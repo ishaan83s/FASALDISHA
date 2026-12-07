@@ -1,0 +1,89 @@
+.heroCard {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background-color: #12263a;
+  box-shadow: 0 20px 44px -16px rgba(15, 23, 42, 0.42);
+}
+
+.headlineShadow {
+  text-shadow:
+    0 2px 14px rgba(8, 20, 38, 0.72),
+    0 1px 3px rgba(8, 20, 38, 0.88);
+}
+
+.copyShadow {
+  text-shadow: 0 1px 8px rgba(8, 20, 38, 0.78);
+}
+
+.glassTile {
+  background: rgba(10, 24, 42, 0.56);
+  backdrop-filter: blur(10px) saturate(1.25);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.glassTilePrimary {
+  background: linear-gradient(
+    145deg,
+    rgba(5, 110, 82, 0.74) 0%,
+    rgba(6, 78, 59, 0.78) 100%
+  );
+  backdrop-filter: blur(10px) saturate(1.3);
+  box-shadow: inset 0 1px 0 rgba(167, 243, 208, 0.25);
+}
+
+@supports (background: linear-gradient(in oklab, white, black)) {
+  .glassTilePrimary {
+    background: linear-gradient(
+      145deg in oklab,
+      rgba(5, 110, 82, 0.74) 0%,
+      rgba(6, 78, 59, 0.78) 100%
+    );
+  }
+}
+
+.motionToggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 4px 8px;
+  border-radius: 9999px;
+  background: rgba(10, 24, 42, 0.58);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  color: #ffffff;
+  backdrop-filter: blur(8px);
+  cursor: pointer;
+}
+
+.motionToggle:hover {
+  background: rgba(10, 24, 42, 0.82);
+}
+
+.motionToggle:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .motionToggle {
+    transition: background-color 150ms ease;
+  }
+}
+
+@media (forced-colors: active) {
+  .heroCard {
+    background-color: Canvas;
+    color: CanvasText;
+    border: 1px solid CanvasText;
+  }
+
+  .glassTile,
+  .glassTilePrimary,
+  .motionToggle {
+    background: Canvas;
+    color: CanvasText;
+    border: 1px solid CanvasText;
+  }
+}

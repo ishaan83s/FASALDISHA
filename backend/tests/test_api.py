@@ -387,4 +387,152 @@ def test_db_migration_error_handling(monkeypatch):
         session.init_db()
 
 
+def test_live_open_meteo_weather_endpoint(monkeypatch):
+    """Test 15: Verify /weather/live fetches and maps Open-Meteo telemetry with REAL provenance."""
+    from app.services import weather_service
+
+    weather_service._weather_cache.clear()
+
+    class MockResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "current": {
+                    "time": "2026-12-06T13:15",
+                    "temperature_2m": 30.6,
+                    "relative_humidity_2m": 33,
+                    "precipitation": 0.0,
+                    "rain": 0.0,
+                    "weather_code": 0,
+                    "wind_speed_10m": 4.0,
+                    "is_day": 1,
+                },
+                "daily": {
+                    "time": ["2026-12-06"],
+                    "weather_code": [1],
+                    "temperature_2m_max": [31.3],
+                    "temperature_2m_min": [19.4],
+                    "precipitation_sum": [0.0],
+                    "precipitation_probability_max": [0],
+                },
+            }
+
+    monkeypatch.setattr(weather_service.httpx, "get", lambda *args, **kwargs: MockResponse())
+
+    res = client.get("/weather/live?latitude=18.52&longitude=73.85&stateId=maharashtra&districtId=pune")
+    assert res.status_code == 200
+    payload = res.json()
+    assert payload["success"] is True
+    w = payload["data"]
+    assert w["status"] == "ACTIVE"
+    assert w["classification"] == "REAL"
+    assert w["impactLevel"] == "LOW"
+    assert w["temperatureC"] == 30.6
+    assert w["tempMaxC"] == 31.3
+    assert w["tempMinC"] == 19.4
+    assert w["weatherCode"] == 0
+    assert w["conditionLabel"] == "Clear Sky"
+    assert w["isDay"] is True
+    assert w["locationName"] == "Pune, Maharashtra"
+    assert w["sourceLabel"] == "Open-Meteo Live Forecast API"
+
+    # Second call for same coordinate grid uses cached REAL data
+    res_cached = client.get("/weather/live?latitude=18.52&longitude=73.85&stateId=maharashtra&districtId=pune")
+    assert res_cached.status_code == 200
+    assert res_cached.json()["data"]["classification"] == "CACHED_REAL"
+    weather_service._weather_cache.clear()
+
+
+def test_weather_unavailable_when_open_meteo_fails(monkeypatch):
+    """Test 16: Open-Meteo failure returns explicit UNAVAILABLE weather without seeded or sunny fallback."""
+    import httpx
+    from app.services import weather_service
+
+    weather_service._weather_cache.clear()
+
+    def raise_timeout(*args, **kwargs):
+        raise httpx.ConnectTimeout("Simulated Open-Meteo timeout")
+
+    monkeypatch.setattr(weather_service.httpx, "get", raise_timeout)
+
+    # /weather/live must return explicit UNAVAILABLE and null telemetry
+    live_res = client.get("/weather/live?latitude=18.52&longitude=73.85&stateId=maharashtra&districtId=pune")
+    assert live_res.status_code == 200
+    lw = live_res.json()["data"]
+    assert lw["status"] == "UNAVAILABLE"
+    assert lw["classification"] == "UNAVAILABLE"
+    assert lw["impactLevel"] == "UNAVAILABLE"
+    assert lw["temperatureC"] is None
+    assert lw["humidityPercent"] is None
+    assert lw["windSpeedKmh"] is None
+    assert lw["precipitationMm"] is None
+    assert lw["isDay"] is None
+
+    # Normal mode POST /analysis/run (demoMode=False) must NOT fall back to Pune SEEDED demo weather
+    analysis_res = client.post(
+        "/analysis/run",
+        json={
+            "stateId": "maharashtra",
+            "districtId": "pune",
+            "latitude": 18.52,
+            "longitude": 73.85,
+            "commodityId": "onion",
+            "quantityQuintals": 20,
+            "radiusKm": 100,
+            "demoMode": False,
+        },
+    )
+    assert analysis_res.status_code == 200
+    data = analysis_res.json()["data"]
+    assert data["demoMode"] is False
+    assert data["weather"]["status"] == "UNAVAILABLE"
+    assert data["weather"]["classification"] == "UNAVAILABLE"
+    assert data["weather"]["impactLevel"] == "UNAVAILABLE"
+    assert data["livePriceComparison"] is not None
+    weather_service._weather_cache.clear()
+
+
+def test_weather_missing_telemetry_not_fabricated_as_zero(monkeypatch):
+    """Test 17: Missing Open-Meteo fields stay None rather than fabricating 0.0 values."""
+    from app.services import weather_service
+
+    weather_service._weather_cache.clear()
+
+    class PartialResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "current": {
+                    "time": "2026-12-07T17:00",
+                    "temperature_2m": 27.4,
+                    "weather_code": 2,
+                    "is_day": 0,
+                },
+                "daily": {},
+            }
+
+    monkeypatch.setattr(weather_service.httpx, "get", lambda *args, **kwargs: PartialResponse())
+
+    res = client.get("/weather/live?latitude=26.91&longitude=75.79&stateId=rajasthan&districtId=jaipur")
+    assert res.status_code == 200
+    w = res.json()["data"]
+    assert w["status"] == "ACTIVE"
+    assert w["classification"] == "REAL"
+    assert w["temperatureC"] == 27.4
+    assert w["weatherCode"] == 2
+    assert w["conditionLabel"] == "Partly Cloudy"
+    assert w["isDay"] is False
+    assert w["humidityPercent"] is None
+    assert w["windSpeedKmh"] is None
+    assert w["precipitationMm"] is None
+    assert w["tempMaxC"] is None
+    assert w["tempMinC"] is None
+    weather_service._weather_cache.clear()
+
+
+
 

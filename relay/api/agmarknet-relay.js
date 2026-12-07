@@ -1,7 +1,64 @@
 import { timingSafeEqual } from 'node:crypto';
 
 const endpoint = 'https://api.data.gov.in/resource/9ef84268-d588-465a-a308-a864a43d0070';
-const allowedCrops = new Set(['Onion', 'Tomato']);
+// Authoritative official Indian States & Union Territories (plus AGMARKNET legacy spelling variants).
+// Allows verified nationwide agricultural queries without permitting arbitrary/unbounded query values.
+const allowedStates = new Set([
+  'Andhra Pradesh',
+  'Arunachal Pradesh',
+  'Assam',
+  'Bihar',
+  'Chandigarh',
+  'Chhattisgarh',
+  'Chattisgarh',
+  'Dadra and Nagar Haveli',
+  'Dadra and Nagar Haveli and Daman and Diu',
+  'Daman and Diu',
+  'Delhi',
+  'NCT of Delhi',
+  'Goa',
+  'Gujarat',
+  'Haryana',
+  'Himachal Pradesh',
+  'Jammu and Kashmir',
+  'Jharkhand',
+  'Karnataka',
+  'Kerala',
+  'Ladakh',
+  'Lakshadweep',
+  'Madhya Pradesh',
+  'Maharashtra',
+  'Manipur',
+  'Meghalaya',
+  'Mizoram',
+  'Nagaland',
+  'Odisha',
+  'Puducherry',
+  'Pondicherry',
+  'Punjab',
+  'Rajasthan',
+  'Sikkim',
+  'Tamil Nadu',
+  'Telangana',
+  'Tripura',
+  'Uttar Pradesh',
+  'Uttarakhand',
+  'Uttrakhand',
+  'West Bengal',
+  'Andaman and Nicobar',
+  'Andaman and Nicobar Islands',
+]);
+const allowedCrops = new Set([
+  'Onion',
+  'Tomato',
+  'Potato',
+  'Wheat',
+  'Soyabean',
+  'Soybean',
+  'Mustard',
+  'Cotton',
+]);
+const districtPattern = /^[A-Za-z][A-Za-z\s().-]{1,60}$/;
 const quoteFields = [
   'state', 'district', 'market', 'commodity', 'variety', 'grade', 'arrival_date',
   'min_price', 'modal_price', 'max_price', 'unit', 'price_unit',
@@ -34,26 +91,40 @@ export default async function handler(req, res) {
   if (!apiKey) return res.status(503).json({ error: 'AGMARKNET relay is not configured' });
 
   const query = req.query ?? {};
+  const state = query['filters[state]'];
+  const rawDistrict = query['filters[district]'];
   const crop = query['filters[commodity]'];
   const limit = parsePageNumber(query.limit, 500);
   const offset = parsePageNumber(query.offset, 10000);
+  const hasDistrict = rawDistrict !== undefined && rawDistrict !== '';
+  const districtValid =
+    !hasDistrict || (typeof rawDistrict === 'string' && districtPattern.test(rawDistrict.trim()));
   if (
-    !allowedCrops.has(crop) || !limit || offset === null ||
-    query['filters[state]'] !== 'Maharashtra' || query['filters[district]'] !== 'Pune'
+    typeof state !== 'string' ||
+    !allowedStates.has(state) ||
+    !districtValid ||
+    typeof crop !== 'string' ||
+    !allowedCrops.has(crop) ||
+    !limit ||
+    offset === null
   ) {
     return res.status(400).json({ error: 'Unsupported AGMARKNET query' });
   }
 
-  const url = new URL(endpoint);
-  url.search = new URLSearchParams({
+  const upstreamParams = {
     'api-key': apiKey,
     format: 'json',
     limit: String(limit),
     offset: String(offset),
-    'filters[state]': 'Maharashtra',
-    'filters[district]': 'Pune',
+    'filters[state]': state,
     'filters[commodity]': crop,
-  });
+  };
+  if (hasDistrict) {
+    upstreamParams['filters[district]'] = rawDistrict.trim();
+  }
+
+  const url = new URL(endpoint);
+  url.search = new URLSearchParams(upstreamParams);
 
   try {
     const upstream = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(10000) });

@@ -116,6 +116,7 @@ class MandiPriceModel(Base):
     variety = Column(String(100), default="", nullable=False)
     grade = Column(String(100), default="", nullable=False)
     unit = Column(String(30), default="INR/quintal", nullable=False)
+    unit_provenance = Column(String(40), nullable=True)
     source = Column(String(100), default="SEEDED", nullable=False)
     fetched_at = Column(DateTime, nullable=True)
 

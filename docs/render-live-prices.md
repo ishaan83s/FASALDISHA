@@ -20,7 +20,7 @@ Browser → frontend → Render → authenticated Vercel Mumbai relay → `data.
 
 - **Normal Mode (`demoMode=false`, default):** Shows reported AGMARKNET spot quotes, source (`AGMARKNET / data.gov.in`), reporting date, freshness (`CURRENT`, `DATED_LAST_KNOWN`, `UNAVAILABLE`), verified unit (`INR/quintal`), and batch **Estimated Gross Sale Value**. Legacy ML forecasts, synthetic buyer scores, sell-or-wait advice, and take-home estimates are **disabled** and never fall back to seeded `2026-08-21` demo rows.
 - **Explicit Demo Mode (`demoMode=true`):** Keeps legacy August 2026 seeded scenarios accessible only when explicitly requested by the caller or UI checkbox.
-- **Weather Note:** Live Open-Meteo fetching currently exists only in `ml/src/weather_service.py` (used by standalone `ml/src/forecast.py`). The FastAPI `POST /analysis/run` flow calls `backend/app/services/weather_service.py`, which returns `SEEDED` weather data. Weather cards therefore remain gated under `demoMode=true` so seeded weather is never presented as live in normal mode.
+- **Weather Note:** `backend/app/services/weather_service.py` and `GET /weather/live` fetch live meteorological telemetry from Open-Meteo (`REAL` / `CACHED_REAL` with 10-minute coordinate caching) and return an explicit `UNAVAILABLE` state (`impactLevel: "UNAVAILABLE"`, `null` telemetry) if Open-Meteo is unreachable—never falling back to seeded weather in normal mode (`demoMode=false`). Legacy deterministic `SEEDED` weather baselines remain strictly isolated to explicit `demoMode=true` scenarios.
 - **No AGMARKNET Network Calls in Build or Farmer Requests:** `POST /analysis/run` reads local database observations. Feed requests run in the CLI/scheduled refresh or the opt-in background startup refresh.
 
 ---

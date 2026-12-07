@@ -26,3 +26,17 @@ class WeatherSignal(BaseSchema):
     events: List[WeatherEventDetail] = []
     classification: DataClassification = DataClassification.SEEDED
     source_label: str = "Weather Impact Service"
+
+    # Optional live meteorological telemetry (e.g., from Open-Meteo API)
+    temperature_c: Optional[float] = None
+    temp_max_c: Optional[float] = None
+    temp_min_c: Optional[float] = None
+    weather_code: Optional[int] = None
+    condition_label: Optional[str] = None
+    humidity_percent: Optional[float] = None
+    wind_speed_kmh: Optional[float] = None
+    precipitation_mm: Optional[float] = None
+    precipitation_probability: Optional[float] = None
+    location_name: Optional[str] = None
+    observed_at: Optional[str] = None
+    is_day: Optional[bool] = None

@@ -58,7 +58,13 @@ export const en: TranslationDictionary = {
     loadingDistricts: 'Loading districts...',
     selectDistrictPrompt: '-- Select District --',
     selectStateFirst: '-- Select State First --',
-    coordinateSearchNote: 'Search is coordinate-based and can cross state borders.',
+    coordinateSearchNote: 'Search is coordinate-based and can cross state borders across verified AGMARKNET mandis.',
+    verifiedMandisShort: '{count} verified mandis',
+    noMandiCoverageSelect: 'No AGMARKNET coverage yet',
+    noDistrictsMappedPrompt: '-- No mapped AGMARKNET districts --',
+    districtCoverageSummary: '{mandiCount} verified APMC mandis mapped ({quoteCount} cached live/dated quotes in district).',
+    noMandiCoverageTitle: 'Coverage Boundary',
+    noMandiCoverageNotice: 'No verified AGMARKNET mandi mappings exist for {state} yet. FasalDisha does not invent unverified markets.',
   },
 
   location: {
@@ -77,7 +83,7 @@ export const en: TranslationDictionary = {
     readyBadge: 'Ready',
     loadedPrefix: 'Loaded: {title} — {description}',
     gpsMatchedNotice: 'GPS location matched to {districtName}, {stateName} (~{distanceKm} km from district reference centroid).',
-    gpsOutOfBoundsError: 'GPS coordinates ({lat}°N, {lon}°E) are outside supported coverage regions (Maharashtra, Gujarat, Rajasthan). Retaining your manual selection.',
+    gpsOutOfBoundsError: 'GPS coordinates ({lat}°N, {lon}°E) are outside supported AGMARKNET district coverage regions (120 km radius). Retaining your manual selection.',
     gpsCatalogError: 'Unable to verify GPS location against geography catalog. Retaining manual location selection.',
     gpsDeniedError: 'Location access denied or unavailable ({error}). Retaining manual location.',
     gpsNotSupported: 'Geolocation is not supported by your browser.',

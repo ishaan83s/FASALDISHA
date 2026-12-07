@@ -69,7 +69,7 @@ test('malformed pagination and repeated query values never reach upstream', asyn
   for (const query of [
     { limit: '0' }, { limit: '-1' }, { limit: '501' }, { limit: '1.5' },
     { limit: ['1', '2'] }, { offset: '-1' }, { offset: '10001' }, { offset: 'NaN' },
-    { 'filters[commodity]': ['Onion', 'Tomato'] }, { 'filters[state]': 'Kerala' },
+    { 'filters[commodity]': ['Onion', 'Tomato'] }, { 'filters[state]': 'Atlantis' },
     { 'filters[district]': ['Pune', 'Mumbai'] }, { 'filters[district]': 'Pune*bad' },
   ]) {
     await t.test(JSON.stringify(query), async (t) => {
@@ -96,7 +96,7 @@ test('upstream failure bodies and invalid JSON never reach callers', async (t) =
 
 test('unsupported locations and crops are rejected before calling upstream', async (t) => {
   await t.test('unsupported state', async (t) => {
-    const result = await request(t, { state: 'Kerala', district: undefined });
+    const result = await request(t, { state: 'Atlantis', district: undefined });
     assert.equal(result.code, 400);
     assert.equal(result.calls, 0);
   });
@@ -119,6 +119,11 @@ for (const [state, district, crop, marketName] of [
   ['Rajasthan', 'Kota', 'Wheat', 'Kota'],
   ['Rajasthan', null, 'Mustard', 'Bundi'],
   ['Maharashtra', null, 'Soyabean', 'Lasalgaon'],
+  ['Madhya Pradesh', 'Indore', 'Soyabean', 'Indore'],
+  ['Punjab', 'Ludhiana', 'Wheat', 'Khanna'],
+  ['Karnataka', 'Dharwad', 'Cotton', 'Hubli (Amaragol)'],
+  ['Uttar Pradesh', 'Agra', 'Potato', 'Agra'],
+  ['Telangana', 'Warangal', 'Cotton', 'Warangal'],
 ]) {
   test(`authenticated ${state}/${crop} request returns only importer fields`, async (t) => {
     const quote = { state, market: marketName, commodity: crop, modal_price: '2500', arrival_date: '06/12/2026' };

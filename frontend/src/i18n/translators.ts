@@ -92,6 +92,17 @@ const STATE_MAP: Record<string, { en: string; hi: string }> = {
   madhyapradesh: { en: 'Madhya Pradesh', hi: 'मध्य प्रदेश' },
   punjab: { en: 'Punjab', hi: 'पंजाब' },
   haryana: { en: 'Haryana', hi: 'हरियाणा' },
+  uttarpradesh: { en: 'Uttar Pradesh', hi: 'उत्तर प्रदेश' },
+  karnataka: { en: 'Karnataka', hi: 'कर्नाटक' },
+  telangana: { en: 'Telangana', hi: 'तेलंगाना' },
+  andhrapradesh: { en: 'Andhra Pradesh', hi: 'आंध्र प्रदेश' },
+  bihar: { en: 'Bihar', hi: 'बिहार' },
+  westbengal: { en: 'West Bengal', hi: 'पश्चिम बंगाल' },
+  tamilnadu: { en: 'Tamil Nadu', hi: 'तमिलनाडु' },
+  kerala: { en: 'Kerala', hi: 'केरल' },
+  delhi: { en: 'Delhi', hi: 'दिल्ली' },
+  odisha: { en: 'Odisha', hi: 'ओडिशा' },
+  chhattisgarh: { en: 'Chhattisgarh', hi: 'छत्तीसगढ़' },
 };
 
 // Known Major Districts
@@ -116,7 +127,25 @@ const DISTRICT_MAP: Record<string, { en: string; hi: string }> = {
   junagadh: { en: 'Junagadh', hi: 'जूनागढ़' },
   mehsana: { en: 'Mehsana', hi: 'मेहसाणा' },
   kolhapur: { en: 'Kolhapur', hi: 'कोल्हापुर' },
-  chhatrapati_sambhajinagar: { en: 'Chhatrapati Sambhajinagar', hi: 'छत्रपति संभाजीनगर' },
+  chhatrapatisambhajinagar: { en: 'Chhatrapati Sambhajinagar', hi: 'छत्रपति संभाजीनगर' },
+  indore: { en: 'Indore', hi: 'इंदौर' },
+  ujjain: { en: 'Ujjain', hi: 'उज्जैन' },
+  dewas: { en: 'Dewas', hi: 'देवास' },
+  ludhiana: { en: 'Ludhiana', hi: 'लुधियाना' },
+  karnal: { en: 'Karnal', hi: 'करनाल' },
+  sirsa: { en: 'Sirsa', hi: 'सिरसा' },
+  agra: { en: 'Agra', hi: 'आगरा' },
+  kanpur: { en: 'Kanpur', hi: 'कानपुर' },
+  lucknow: { en: 'Lucknow', hi: 'लखनऊ' },
+  bengaluru: { en: 'Bengaluru', hi: 'बेंगलुरु' },
+  dharwad: { en: 'Dharwad', hi: 'धारवाड़' },
+  belagavi: { en: 'Belagavi', hi: 'बेलगावी' },
+  gadag: { en: 'Gadag', hi: 'गदग' },
+  kolar: { en: 'Kolar', hi: 'कोलार' },
+  warangal: { en: 'Warangal', hi: 'वारंगल' },
+  khammam: { en: 'Khammam', hi: 'खम्मम' },
+  kurnool: { en: 'Kurnool', hi: 'कुरनूल' },
+  guntur: { en: 'Guntur', hi: 'गुंटूर' },
 };
 
 /**
@@ -195,7 +224,7 @@ export function translateClassification(classification: DataClassification | str
  */
 export function translateState(stateIdOrName: string, lang: Language): string {
   if (!stateIdOrName) return '';
-  const key = stateIdOrName.toLowerCase().replace(/\s+/g, '');
+  const key = stateIdOrName.toLowerCase().replace(/[\s_]+/g, '');
   if (STATE_MAP[key]) {
     return STATE_MAP[key][lang];
   }
@@ -207,7 +236,7 @@ export function translateState(stateIdOrName: string, lang: Language): string {
  */
 export function translateDistrict(districtIdOrName: string, lang: Language): string {
   if (!districtIdOrName) return '';
-  const key = districtIdOrName.toLowerCase().replace(/\s+/g, '');
+  const key = districtIdOrName.toLowerCase().replace(/[\s_]+/g, '');
   if (DISTRICT_MAP[key]) {
     return DISTRICT_MAP[key][lang];
   }

@@ -7,7 +7,7 @@ import json
 import logging
 import os
 import sys
-from typing import Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 from datetime import datetime, timedelta
 
 # Initialize non-sensitive ML subsystem logger
@@ -87,6 +87,90 @@ COMMODITY_MAPPINGS = {
 }
 
 
+def _canonical_token(value: Optional[str]) -> str:
+    return " ".join(str(value or "").strip().lower().replace("_", " ").split())
+
+
+def inspect_ml_support(
+    state_id: Optional[str],
+    district_id: Optional[str],
+    mandi_id: Optional[str],
+    commodity_id: Optional[str],
+    mandi_name: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Strictly verify whether trained XGBoost artifacts cover `(state, district, mandi, commodity)`
+    WITHOUT coercing unseen entities into unrelated encoder defaults.
+    """
+    model, encoders, features = _load_ml_model()
+    if model is None or encoders is None or features is None:
+        return {
+            "supported": False,
+            "state_supported": False,
+            "district_supported": False,
+            "mandi_supported": False,
+            "commodity_supported": False,
+            "trained_states": [],
+            "trained_commodities": [],
+            "missing_reasons": ["ML model artifacts missing or failed to load."],
+        }
+
+    state_classes = [str(c) for c in encoders["state"].classes_]
+    dist_classes = [str(c) for c in encoders["district"].classes_]
+    mandi_classes = [str(c) for c in encoders["mandi"].classes_]
+    comm_classes = [str(c) for c in encoders["commodity"].classes_]
+
+    missing_reasons: List[str] = []
+
+    s_norm = _canonical_token(state_id)
+    matched_state = next((sc for sc in state_classes if _canonical_token(sc) == s_norm), None)
+    if not matched_state:
+        missing_reasons.append(
+            f"State '{state_id or 'unknown'}' is outside trained XGBoost state classes ({state_classes})."
+        )
+
+    d_norm = _canonical_token(district_id)
+    matched_dist = next((dc for dc in dist_classes if _canonical_token(dc) == d_norm), None)
+    if not matched_dist:
+        missing_reasons.append(
+            f"District '{district_id or 'unknown'}' is not in trained XGBoost district classes."
+        )
+
+    m_candidates = {_canonical_token(mandi_id), _canonical_token(mandi_name)} - {""}
+    matched_mandi = next((mc for mc in mandi_classes if _canonical_token(mc) in m_candidates), None)
+    if not matched_mandi:
+        missing_reasons.append(
+            f"Mandi '{mandi_name or mandi_id or 'unknown'}' has no exact match in trained XGBoost mandi classes."
+        )
+
+    cid_norm = _canonical_token(commodity_id)
+    comm_entry = COMMODITY_MAPPINGS.get(cid_norm)
+    matched_comm = (
+        comm_entry[0]
+        if comm_entry and comm_entry[0] in comm_classes
+        else next((cc for cc in comm_classes if _canonical_token(cc) == cid_norm), None)
+    )
+    if not matched_comm:
+        missing_reasons.append(
+            f"Commodity '{commodity_id or 'unknown'}' is not in trained XGBoost commodity classes ({comm_classes})."
+        )
+
+    return {
+        "supported": len(missing_reasons) == 0,
+        "state_supported": matched_state is not None,
+        "district_supported": matched_dist is not None,
+        "mandi_supported": matched_mandi is not None,
+        "commodity_supported": matched_comm is not None,
+        "matched_state": matched_state,
+        "matched_district": matched_dist,
+        "matched_mandi": matched_mandi,
+        "matched_commodity": matched_comm,
+        "trained_states": state_classes,
+        "trained_commodities": comm_classes,
+        "missing_reasons": missing_reasons,
+    }
+
+
 def _try_live_xgboost_inference(
     commodity_id: str,
     mandi_id: Optional[str] = None,
@@ -123,18 +207,18 @@ def _try_live_xgboost_inference(
         cat_classes = encoders["crop_category"].classes_
         enc_cat = int(encoders["crop_category"].transform([crop_cat])[0]) if crop_cat in cat_classes else 0
 
-        # 1. Dynamically resolve state
+        # 1. Strictly resolve state (exact normalized match; never coerce unseen states)
         state_classes = encoders["state"].classes_  # e.g., ['Gujarat', 'Maharashtra', 'Rajasthan']
         state_name = None
 
         if state_id:
-            s_clean = state_id.strip().lower()
+            s_clean = _canonical_token(state_id)
             for sc in state_classes:
-                if sc.lower() == s_clean or s_clean in sc.lower():
+                if _canonical_token(sc) == s_clean:
                     state_name = sc
                     break
 
-        if not state_name and mandi_id:
+        if not state_name and not state_id and mandi_id:
             m_clean = mandi_id.strip().lower()
             if any(k in m_clean for k in ["ahmedabad", "surat", "rajkot", "gondal", "unjha", "vadodara", "anand", "palanpur", "junagadh", "mehsana"]):
                 state_name = "Gujarat"
@@ -143,7 +227,7 @@ def _try_live_xgboost_inference(
             elif any(k in m_clean for k in ["pune", "mumbai", "nashik", "ahmednagar", "solapur", "kolhapur", "nagpur", "chhatrapati", "csn", "shrigonda", "gultekdi", "chakan", "shirur", "junnar", "baramati", "lasalgaon", "pimpalgaon"]):
                 state_name = "Maharashtra"
 
-        if not state_name and district_id:
+        if not state_name and not state_id and district_id:
             d_clean = district_id.strip().lower()
             if any(k in d_clean for k in ["ahmedabad", "surat", "rajkot", "vadodara", "junagadh", "mehsana", "anand", "banaskantha"]):
                 state_name = "Gujarat"
@@ -166,9 +250,9 @@ def _try_live_xgboost_inference(
         enc_dist = None
 
         if district_id:
-            d_clean = district_id.strip().lower().replace("_", " ")
+            d_clean = _canonical_token(district_id)
             for dc in dist_classes:
-                if dc.lower() == d_clean or d_clean in dc.lower():
+                if _canonical_token(dc) == d_clean:
                     enc_dist = int(encoders["district"].transform([dc])[0])
                     break
 

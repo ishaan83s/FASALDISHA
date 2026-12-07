@@ -58,7 +58,13 @@ export const hi: TranslationDictionary = {
     loadingDistricts: 'जिले लोड हो रहे हैं...',
     selectDistrictPrompt: '-- जिला चुनें --',
     selectStateFirst: '-- पहले राज्य चुनें --',
-    coordinateSearchNote: 'खोज निर्देशांक आधारित है और राज्य की सीमाओं के पार भी मंडियां खोज सकती है।',
+    coordinateSearchNote: 'खोज निर्देशांक आधारित है और सत्यापित AGMARKNET मंडियों के लिए राज्य सीमा के पार भी खोज सकती है।',
+    verifiedMandisShort: '{count} सत्यापित मंडियां',
+    noMandiCoverageSelect: 'अभी AGMARKNET कवरेज नहीं',
+    noDistrictsMappedPrompt: '-- कोई सत्यापित मंडी जिला मैप नहीं --',
+    districtCoverageSummary: '{mandiCount} सत्यापित एपीएमसी मंडियां मैप हैं (जिले में {quoteCount} लाइव/दिनांकित भाव उपलब्ध)।',
+    noMandiCoverageTitle: 'कवरेज सीमा',
+    noMandiCoverageNotice: '{state} के लिए अभी कोई सत्यापित AGMARKNET मंडी मैपिंग उपलब्ध नहीं है। FasalDisha अपुष्ट बाजार नहीं बनाता।',
   },
 
   location: {
@@ -77,7 +83,7 @@ export const hi: TranslationDictionary = {
     readyBadge: 'तैयार',
     loadedPrefix: 'लोड किया गया: {title} — {description}',
     gpsMatchedNotice: 'जीपीएस स्थान {districtName}, {stateName} से मेल खाता है (जिला केंद्र से ~{distanceKm} किमी)।',
-    gpsOutOfBoundsError: 'जीपीएस निर्देशांक ({lat}°N, {lon}°E) समर्थित कवरेज क्षेत्रों (महाराष्ट्र, गुजरात, राजस्थान) से बाहर हैं। आपका मैन्युअल चयन रखा गया है।',
+    gpsOutOfBoundsError: 'जीपीएस निर्देशांक ({lat}°N, {lon}°E) समर्थित AGMARKNET जिला कवरेज क्षेत्र (120 किमी दायरे) से बाहर हैं। आपका मैन्युअल चयन रखा गया है।',
     gpsCatalogError: 'भूगोल कैटलॉग से जीपीएस स्थान सत्यापित करने में असमर्थ। मैन्युअल चयन रखा गया है।',
     gpsDeniedError: 'स्थान अनुमति अस्वीकृत या अनुपलब्ध ({error})। मैन्युअल स्थान रखा गया है।',
     gpsNotSupported: 'आपके ब्राउज़र में जियोलोकेशन समर्थित नहीं है।',

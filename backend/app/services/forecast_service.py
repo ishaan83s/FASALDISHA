@@ -16,7 +16,7 @@ project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../..
 if project_root not in sys.path:
     sys.path.insert(0, project_root)
 
-from ml.forecast_engine import get_forecast as ml_get_forecast
+from ml.forecast_engine import get_forecast as ml_get_forecast, inspect_ml_support
 
 MIN_REAL_HISTORY_DAYS_FOR_LAGS = 15
 # Current ML artifacts (ml/models/mandi_price_model.pkl) were trained on synthetic 2025 sine-wave data
@@ -30,12 +30,16 @@ class ForecastService:
         mandi_id: Optional[str],
         commodity_id: str,
         db: Optional[Session],
+        state_id: Optional[str] = None,
+        district_id: Optional[str] = None,
+        mandi_name: Optional[str] = None,
     ) -> TimingAdviceStatus:
         """
         Programmatic reliability gate for 7-day hold-vs-sell timing advice in normal mode.
-        Requires both:
-        1. >= 15 distinct authentic (`REAL`/`CACHED_REAL`) historical price dates for lag/MA construction.
-        2. A forecast model certified via chronological backtest on real historical data.
+        Requires:
+        1. Encoder/model support WITHOUT coercing unseen states, districts, mandis, or crops.
+        2. >= 15 distinct authentic (`REAL`/`CACHED_REAL`) historical price dates for lag/MA construction.
+        3. A forecast model certified via chronological backtest on real historical data.
         """
         real_days = 0
         if db is not None and mandi_id:
@@ -53,6 +57,24 @@ class ForecastService:
             )
             real_days = len(rows)
 
+        encoder_support = (
+            inspect_ml_support(
+                state_id=state_id,
+                district_id=district_id,
+                mandi_id=mandi_id,
+                commodity_id=commodity_id,
+                mandi_name=mandi_name,
+            )
+            if (state_id or mandi_id)
+            else {"supported": False, "missing_reasons": []}
+        )
+
+        encoder_note = (
+            f" Model encoder limits: {'; '.join(encoder_support['missing_reasons'][:2])}"
+            if encoder_support.get("missing_reasons")
+            else ""
+        )
+
         if real_days < MIN_REAL_HISTORY_DAYS_FOR_LAGS:
             return TimingAdviceStatus(
                 supported=False,
@@ -61,7 +83,18 @@ class ForecastService:
                 blocker=(
                     f"Insufficient real price history ({real_days}/{MIN_REAL_HISTORY_DAYS_FOR_LAGS} distinct "
                     "authentic reporting days cached for lag features); existing ML artifacts were trained on "
-                    "synthetic 2025 data without real-history validation."
+                    f"synthetic 2025 data without real-history validation.{encoder_note}"
+                ),
+            )
+
+        if not encoder_support.get("supported", False):
+            return TimingAdviceStatus(
+                supported=False,
+                status="UNAVAILABLE",
+                basis="Current comparable spot quotes only; sell-now vs wait timing advice is withheld.",
+                blocker=(
+                    f"{real_days} real reporting days cached, but model encoder does not cover this market/commodity "
+                    f"without unsupported coercion.{encoder_note}"
                 ),
             )
 

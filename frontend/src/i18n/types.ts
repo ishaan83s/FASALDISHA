@@ -69,6 +69,12 @@ export interface TranslationDictionary {
     selectDistrictPrompt: string;
     selectStateFirst: string;
     coordinateSearchNote: string;
+    verifiedMandisShort: string;
+    noMandiCoverageSelect: string;
+    noDistrictsMappedPrompt: string;
+    districtCoverageSummary: string;
+    noMandiCoverageTitle: string;
+    noMandiCoverageNotice: string;
   };
 
   // Location Picker & GPS

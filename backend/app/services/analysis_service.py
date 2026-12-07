@@ -42,14 +42,26 @@ class AnalysisService:
         8. Returns Frozen AnalysisResult Contract
         """
         # Step 1: Validate Geographic Context & Consistency against Geography Catalog
+        from app.db.seed.india_catalog import COVERAGE_VERIFIED, get_state_catalog_entry
+
+        requested_state_id = request.state_id.lower().strip()
+        state_entry = get_state_catalog_entry(requested_state_id)
         district = GeographyService.get_district_by_id(request.district_id, db)
         if not district:
+            if state_entry and not state_entry.verified_mandi_coverage:
+                raise HTTPException(
+                    status_code=422,
+                    detail=(
+                        f"NO_AGMARKNET_COVERAGE: State '{state_entry.state_name}' has no verified AGMARKNET "
+                        f"mandi mappings in FasalDisha yet ({state_entry.coverage_note})."
+                    ),
+                )
             raise HTTPException(
                 status_code=422,
                 detail=f"Invalid district '{request.district_id}'. Please select a supported district from the geography catalog.",
             )
 
-        if district.state_id != request.state_id.lower().strip():
+        if district.state_id != requested_state_id:
             raise HTTPException(
                 status_code=422,
                 detail=f"District '{district.district_name}' belongs to state '{district.state_id}', not '{request.state_id}'.",
@@ -62,7 +74,7 @@ class AnalysisService:
                 status_code=422,
                 detail=(
                     f"Geographic coordinates ({request.latitude:.4f}°N, {request.longitude:.4f}°E) fall outside "
-                    f"supported coverage regions (Maharashtra, Gujarat, Rajasthan) and cannot be associated with district '{district.district_name}'."
+                    f"supported coverage regions with verified AGMARKNET districts and cannot be associated with district '{district.district_name}'."
                 ),
             )
 
@@ -245,14 +257,18 @@ class AnalysisService:
                             demo_mode=False,
                         )
 
+            top_quote = (
+                live_price_comparison.comparable_groups[0].quotes[0]
+                if live_price_comparison.comparison_available and live_price_comparison.comparable_groups
+                else None
+            )
             timing_gate = ForecastService.evaluate_real_history_timing_gate(
-                mandi_id=(
-                    live_price_comparison.comparable_groups[0].quotes[0].mandi_id
-                    if live_price_comparison.comparison_available and live_price_comparison.comparable_groups
-                    else None
-                ),
+                mandi_id=top_quote.mandi_id if top_quote else None,
                 commodity_id=request.commodity_id,
                 db=db,
+                state_id=request.state_id,
+                district_id=request.district_id,
+                mandi_name=top_quote.mandi_name if top_quote else None,
             )
 
             live_market_decision, live_decision_out = DecisionEngine.evaluate_live_market_decision(
@@ -356,9 +372,17 @@ class AnalysisService:
             decision_out = live_decision_out
 
         # Step 8: Assemble Provenance Metadata
+        catalog_states = GeographyService.get_states(db)
+        verified_state_names = [
+            s.state_name for s in catalog_states if s.coverage_status == COVERAGE_VERIFIED
+        ]
+        unmapped_state_count = sum(
+            1 for s in catalog_states if s.coverage_status != COVERAGE_VERIFIED
+        )
         provenance = DataProvenance(
             coverage={
-                "supportedStates": ["Rajasthan", "Gujarat", "Maharashtra"],
+                "supportedStates": verified_state_names,
+                "unmappedStatesCount": unmapped_state_count,
                 "activeCommodity": commodity.commodity_name,
                 "radiusKm": request.radius_km,
                 "eligibleMandisInRadius": len(nearby_matches),

@@ -1,5 +1,5 @@
 """
-Initial Seed Data Catalog for Rajasthan, Gujarat, and Maharashtra.
+Initial Seed Data & India Agricultural Market Catalog Seeder.
 SSOT Reference: 02_DATA_AND_ML_SSOT.md, 04_DATABASE_CONTRACT.md, 13_JUDGE_PROOF_AND_P0_ACCEPTANCE.md
 """
 from typing import List, Dict, Any
@@ -14,11 +14,21 @@ from app.db.models import (
     BuyerModel,
     WeatherEventModel,
 )
+from app.db.seed.india_catalog import (
+    INDIA_STATES_CATALOG,
+    EXPANDED_VERIFIED_DISTRICTS,
+    EXPANDED_VERIFIED_MANDIS,
+    EXPANDED_LIVE_ONLY_MANDI_IDS,
+)
 
 STATES: List[Dict[str, Any]] = [
-    {"state_id": "maharashtra", "state_name": "Maharashtra", "active": True, "source_classification": "REAL"},
-    {"state_id": "gujarat", "state_name": "Gujarat", "active": True, "source_classification": "REAL"},
-    {"state_id": "rajasthan", "state_name": "Rajasthan", "active": True, "source_classification": "REAL"},
+    {
+        "state_id": entry.state_id,
+        "state_name": entry.state_name,
+        "active": True,
+        "source_classification": "REAL",
+    }
+    for entry in INDIA_STATES_CATALOG
 ]
 
 DISTRICTS: List[Dict[str, Any]] = [
@@ -46,6 +56,7 @@ DISTRICTS: List[Dict[str, Any]] = [
     {"district_id": "alwar", "state_id": "rajasthan", "district_name": "Alwar", "latitude": 27.5530, "longitude": 76.6346, "active": True},
     {"district_id": "sikar", "state_id": "rajasthan", "district_name": "Sikar", "latitude": 27.6094, "longitude": 75.1398, "active": True},
     {"district_id": "bikaner", "state_id": "rajasthan", "district_name": "Bikaner", "latitude": 28.0229, "longitude": 73.3119, "active": True},
+    *EXPANDED_VERIFIED_DISTRICTS,
 ]
 
 COMMODITIES: List[Dict[str, Any]] = [
@@ -158,6 +169,7 @@ MANDIS: List[Dict[str, Any]] = [
     {"mandi_id": "mandi_jodhpur", "mandi_name": "APMC Jodhpur (Bhagat Ki Kothi)", "state_id": "rajasthan", "district_id": "jodhpur", "latitude": 26.2500, "longitude": 73.0200, "active": True},
     {"mandi_id": "mandi_sikar", "mandi_name": "APMC Sikar", "state_id": "rajasthan", "district_id": "sikar", "latitude": 27.6094, "longitude": 75.1398, "active": True},
     {"mandi_id": "mandi_bikaner", "mandi_name": "APMC Bikaner", "state_id": "rajasthan", "district_id": "bikaner", "latitude": 28.0229, "longitude": 73.3119, "active": True},
+    *EXPANDED_VERIFIED_MANDIS,
 ]
 
 
@@ -213,7 +225,7 @@ def seed_database():
             "mandi_nagpur",
             "mandi_kolhapur",
             "mandi_csn",
-        }
+        } | set(EXPANDED_LIVE_ONLY_MANDI_IDS)
         for mandi in MANDIS:
             for comm in COMMODITIES:
                 if mandi["mandi_id"] in live_pilot_only_mandis and comm["commodity_id"] not in live_pilot_commodities:

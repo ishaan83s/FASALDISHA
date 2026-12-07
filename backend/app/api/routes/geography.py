@@ -7,7 +7,13 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.schemas.common import APIEnvelope
-from app.schemas.geography import State, District, Commodity, ResolvedLocation
+from app.schemas.geography import (
+    State,
+    District,
+    Commodity,
+    ResolvedLocation,
+    CoverageOverview,
+)
 from app.services.geography_service import GeographyService
 
 router = APIRouter(prefix="/geography", tags=["Geography"])
@@ -53,3 +59,10 @@ def resolve_location(
     """
     resolved = GeographyService.resolve_location(latitude, longitude, db)
     return APIEnvelope(success=True, data=resolved, error=None)
+
+
+@router.get("/coverage", response_model=APIEnvelope[CoverageOverview])
+def get_coverage_overview(db: Session = Depends(get_db)):
+    """Return agricultural mandi catalog coverage vs unmapped Indian states/UTs."""
+    overview = GeographyService.get_coverage_overview(db)
+    return APIEnvelope(success=True, data=overview, error=None)

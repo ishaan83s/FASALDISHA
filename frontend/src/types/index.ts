@@ -64,11 +64,18 @@ export interface ResolvedLocation {
   resolutionStatus: 'RESOLVED' | 'OUT_OF_BOUNDS';
 }
 
+export type CoverageStatus = 'VERIFIED_MANDI_CATALOG' | 'NO_AGMARKNET_COVERAGE';
+
 export interface State {
   stateId: string;
   stateName: string;
   active: boolean;
   sourceClassification: DataClassification;
+  districtCount?: number;
+  mandiCount?: number;
+  liveQuoteCount?: number;
+  coverageStatus?: CoverageStatus;
+  coverageNote?: string | null;
 }
 
 export interface District {
@@ -79,6 +86,9 @@ export interface District {
   longitude?: number;
   active: boolean;
   sourceClassification: DataClassification;
+  mandiCount?: number;
+  liveQuoteCount?: number;
+  coverageStatus?: CoverageStatus;
 }
 
 export interface Commodity {

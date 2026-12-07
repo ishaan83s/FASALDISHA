@@ -879,8 +879,88 @@ try {
   );
   assert(hiLiveWeatherHtml.includes('साफ़ आसमान'), 'Hindi translated weather condition missing');
 
+  // 11. Nationwide GeographySelector coverage boundary (verified expanded states vs NO_AGMARKNET_COVERAGE)
+  const { GeographySelector } = await server.ssrLoadModule('/src/components/GeographySelector.tsx');
+  const sampleStates = [
+    {
+      stateId: 'maharashtra',
+      stateName: 'Maharashtra',
+      active: true,
+      sourceClassification: 'REAL',
+      districtCount: 7,
+      mandiCount: 15,
+      liveQuoteCount: 6,
+      coverageStatus: 'VERIFIED_MANDI_CATALOG',
+    },
+    {
+      stateId: 'madhya_pradesh',
+      stateName: 'Madhya Pradesh',
+      active: true,
+      sourceClassification: 'REAL',
+      districtCount: 3,
+      mandiCount: 4,
+      liveQuoteCount: 3,
+      coverageStatus: 'VERIFIED_MANDI_CATALOG',
+    },
+    {
+      stateId: 'kerala',
+      stateName: 'Kerala',
+      active: true,
+      sourceClassification: 'REAL',
+      districtCount: 0,
+      mandiCount: 0,
+      liveQuoteCount: 0,
+      coverageStatus: 'NO_AGMARKNET_COVERAGE',
+    },
+  ];
+  const mpSelectorHtml = renderPage(GeographySelector, {
+    states: sampleStates,
+    districts: [
+      {
+        districtId: 'indore',
+        stateId: 'madhya_pradesh',
+        districtName: 'Indore',
+        active: true,
+        sourceClassification: 'REAL',
+        mandiCount: 1,
+        liveQuoteCount: 1,
+        coverageStatus: 'VERIFIED_MANDI_CATALOG',
+      },
+    ],
+    selectedStateId: 'madhya_pradesh',
+    selectedDistrictId: 'indore',
+    loadingStates: false,
+    loadingDistricts: false,
+    onSelectState: () => {},
+    onSelectDistrict: () => {},
+  });
+  assert(mpSelectorHtml.includes('Madhya Pradesh (4 verified mandis)'), 'Verified state mandi count label missing');
+  assert(mpSelectorHtml.includes('No AGMARKNET coverage yet'), 'Unmapped state label missing');
+
+  const keralaUnmappedHtml = renderToStaticMarkup(
+    React.createElement(
+      LanguageContext.Provider,
+      { value: hiValue },
+      React.createElement(GeographySelector, {
+        states: sampleStates,
+        districts: [],
+        selectedStateId: 'kerala',
+        selectedDistrictId: '',
+        loadingStates: false,
+        loadingDistricts: false,
+        onSelectState: () => {},
+        onSelectDistrict: () => {},
+      })
+    )
+  );
+  assert(
+    keralaUnmappedHtml.includes('no-agmarknet-coverage-banner') &&
+      keralaUnmappedHtml.includes('सत्यापित AGMARKNET मंडी मैपिंग उपलब्ध नहीं'),
+    'Hindi NO_AGMARKNET_COVERAGE banner missing'
+  );
+
   console.log(
-    'FRONTEND DASHBOARD & FORM TESTS PASSED (Empty Cache, One Stale, One Current, Two Comparable, Demo Mode, Live Weather, Unavailable Weather, Hindi).'
+    'FRONTEND DASHBOARD & FORM TESTS PASSED (Empty Cache, One Stale, One Current, Two Comparable, Demo Mode, Live Weather, Unavailable Weather, Hindi, Nationwide Coverage).'
   );
   }
 } finally {

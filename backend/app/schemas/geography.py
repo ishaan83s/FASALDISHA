@@ -17,6 +17,11 @@ class State(BaseSchema):
     state_name: str
     active: bool = True
     source_classification: DataClassification = DataClassification.REAL
+    district_count: int = 0
+    mandi_count: int = 0
+    live_quote_count: int = 0
+    coverage_status: str = "VERIFIED_MANDI_CATALOG"  # "VERIFIED_MANDI_CATALOG" | "NO_AGMARKNET_COVERAGE"
+    coverage_note: Optional[str] = None
 
 
 class District(BaseSchema):
@@ -27,6 +32,9 @@ class District(BaseSchema):
     longitude: Optional[float] = None
     active: bool = True
     source_classification: DataClassification = DataClassification.REAL
+    mandi_count: int = 0
+    live_quote_count: int = 0
+    coverage_status: str = "VERIFIED_MANDI_CATALOG"
 
 
 class ResolvedLocation(BaseSchema):
@@ -80,3 +88,23 @@ class NearbyMandiCandidatePreview(BaseSchema):
 
 class CropListResponse(BaseSchema):
     crops: List[Commodity]
+
+
+class StateCoverageSummary(BaseSchema):
+    state_id: str
+    state_name: str
+    district_count: int
+    mandi_count: int
+    live_quote_count: int
+    coverage_status: str
+    coverage_note: Optional[str] = None
+
+
+class CoverageOverview(BaseSchema):
+    total_states: int
+    verified_mandi_states: int
+    unmapped_states: int
+    verified_districts: int
+    verified_mandis: int
+    total_live_quotes: int
+    states: List[StateCoverageSummary]

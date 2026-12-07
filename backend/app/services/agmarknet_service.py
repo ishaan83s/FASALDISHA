@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 
 from app.config.settings import settings
 from app.db.models import MandiModel, MandiPriceModel, MarketRefreshRunModel
+from app.db.seed.india_catalog import EXPANDED_VERIFIED_MARKET_MAPPINGS
 from app.db.session import SessionLocal
 
 logger = logging.getLogger("fasaldisha.agmarknet")
@@ -42,12 +43,30 @@ SUPPORTED_COMMODITIES: Tuple[str, ...] = (
     "mustard",
     "cotton",
 )
-SUPPORTED_STATES: Tuple[str, ...] = ("maharashtra", "gujarat", "rajasthan")
+SUPPORTED_STATES: Tuple[str, ...] = (
+    "maharashtra",
+    "gujarat",
+    "rajasthan",
+    "madhya_pradesh",
+    "punjab",
+    "haryana",
+    "uttar_pradesh",
+    "karnataka",
+    "telangana",
+    "andhra_pradesh",
+)
 
 STATE_FILTER_NAMES: Dict[str, str] = {
     "maharashtra": "Maharashtra",
     "gujarat": "Gujarat",
     "rajasthan": "Rajasthan",
+    "madhya_pradesh": "Madhya Pradesh",
+    "punjab": "Punjab",
+    "haryana": "Haryana",
+    "uttar_pradesh": "Uttar Pradesh",
+    "karnataka": "Karnataka",
+    "telangana": "Telangana",
+    "andhra_pradesh": "Andhra Pradesh",
 }
 
 COMMODITY_FILTER_NAMES: Dict[str, str] = {
@@ -253,6 +272,10 @@ def _build_verified_market_mappings() -> Dict[Tuple[str, str, str], VerifiedMark
         ("rajasthan", "sikar", "sikar", "mandi_sikar", "rj-sikar", "Sikar"),
         ("rajasthan", "bikaner", "bikaner", "mandi_bikaner", "rj-bikaner", "Bikaner"),
     ]
+    for st, dist, mkt, mid in EXPANDED_VERIFIED_MARKET_MAPPINGS:
+        entries.append(
+            (st, dist, normalize_market_key(mkt), mid, f"{st[:2]}-{mid.replace('mandi_', '')}", mkt.title())
+        )
     return {
         (st, dist, mkt): VerifiedMarketMapping(
             mandi_id=mid,
@@ -978,4 +1001,7 @@ class AgmarknetRefreshService:
 
 def run_scheduled_mandi_price_refresh() -> RefreshOutcome:
     """Scheduler-compatible entry point for periodic background mandi price refreshes."""
-    return AgmarknetRefreshService.refresh_spot_prices()
+    return AgmarknetRefreshService.refresh_spot_prices(
+        states=settings.AGMARKNET_REFRESH_STATES,
+        commodities=settings.AGMARKNET_REFRESH_COMMODITIES,
+    )

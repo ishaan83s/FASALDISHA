@@ -62,6 +62,18 @@ THREE_STATE_CANDIDATE_SCENARIOS: List[Dict[str, Any]] = [
         "other_cost": 25.0,
     },
     {
+        "label": "Gujarat — Rajkot Cotton (Saurashtra Reporting Hub)",
+        "state_id": "gujarat",
+        "district_id": "rajkot",
+        "latitude": 22.3039,
+        "longitude": 70.8022,
+        "commodity_id": "cotton",
+        "quantity_quintals": 30.0,
+        "radius_km": 100.0,
+        "transport_rate": 3.0,
+        "other_cost": 25.0,
+    },
+    {
         "label": "Rajasthan — Kota Wheat (Normal Mode)",
         "state_id": "rajasthan",
         "district_id": "kota",
@@ -155,6 +167,25 @@ def run_isolated_three_state_verification(
             )
     else:
         ag_client = AgmarknetClient(api_key="")
+        captured_by_state_crop: Dict[tuple, List[Dict[str, Any]]] = {}
+        orig_fetch = ag_client.fetch_spot_records
+
+        def _recording_fetch(*args, **kwargs):
+            batch = orig_fetch(*args, **kwargs)
+            key = (str(kwargs.get("state") or (args[1] if len(args) > 1 else "")), str(kwargs.get("commodity_name") or (args[0] if args else "")))
+            safe_fields = (
+                "state", "district", "market", "commodity", "variety", "grade",
+                "arrival_date", "min_price", "modal_price", "max_price", "unit", "price_unit",
+            )
+            bucket = captured_by_state_crop.setdefault(key, [])
+            if len(bucket) < 30:
+                for rec in batch.records:
+                    if isinstance(rec, dict) and len(bucket) < 30:
+                        bucket.append({k: rec.get(k) for k in safe_fields if k in rec})
+            return batch
+
+        ag_client.fetch_spot_records = _recording_fetch  # type: ignore[method-assign]
+
         with SessionLocal() as db:
             for st_id, comms in (
                 ("maharashtra", ("onion", "tomato")),
@@ -167,6 +198,11 @@ def run_isolated_three_state_verification(
                     commodities=comms,
                     client=ag_client,
                 )
+                state_filter = ag_mod.STATE_FILTER_NAMES.get(st_id, st_id)
+                sampled_raw = []
+                for c_id in comms:
+                    c_filter = ag_mod.COMMODITY_FILTER_NAMES.get(c_id, c_id)
+                    sampled_raw.extend(captured_by_state_crop.get((state_filter, c_filter), []))
                 refresh_outcomes.append(
                     {
                         "mode": "LIVE_AUTHENTICATED_RELAY",
@@ -178,6 +214,7 @@ def run_isolated_three_state_verification(
                         "quotesStored": out.quotes_stored,
                         "skipReasons": out.skip_reasons,
                         "unmappedMarkets": out.unmapped_markets,
+                        "sampledRawRecords": sampled_raw[:40],
                         "finishedAt": out.finished_at,
                     }
                 )

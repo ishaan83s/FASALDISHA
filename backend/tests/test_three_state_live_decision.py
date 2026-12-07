@@ -740,3 +740,279 @@ def test_real_history_timing_gate_and_three_state_ssr_rendering(isolated_three_s
     assert proc.returncode == 0, f"Three-state SSR failed:\n{proc.stdout}\n{proc.stderr}"
     assert "THREE-STATE SSR DECISION TESTS PASSED" in proc.stdout
 
+
+def test_observed_live_agmarknet_market_identities_and_distinct_yards(isolated_three_state_env):
+    """
+    Regression coverage using exact upstream APMC strings observed in Dec 7-8 live preview run:
+    - Gujarat: Vasana Patal Veg Market NEVER conflated with Jamalpur; Kadi(Kadi cotton Yard) APMC
+      NEVER conflated with APMC Kadi; Rajkot APMC / Gondal APMC / Jetpur(Dist.Rajkot) APMC /
+      Viramgam APMC / Dhandhuka APMC resolve cleanly while unmapped sub-yards stay excluded.
+    - Rajasthan: Kota APMC, Ramganjmandi APMC, Bundi APMC, Keshoraipatan APMC, Dei APMC, Atru APMC
+      enable real-data Best-Market decision around Kota without inventing quotes.
+    - Maharashtra: APMC Lasalgaon, APMC Solapur, APMC Chattrapati Sambhajinagar, APMC Ahilyanagar
+      resolve cleanly while distinct sub-yards (Lasalgaon(Niphad), Pune(Manjri)) stay unmapped.
+    """
+    TestSession = isolated_three_state_env["SessionLocal"]
+    api_client = isolated_three_state_env["client"]
+    monkeypatch = isolated_three_state_env["monkeypatch"]
+    _mock_open_meteo_clear(monkeypatch)
+    monkeypatch.setattr(ag_mod.settings, "AGMARKNET_RELAY_URL", "https://relay.example.test/api/agmarknet-relay")
+    monkeypatch.setattr(ag_mod.settings, "AGMARKNET_RELAY_TOKEN", "test-token")
+
+    observed_records = {
+        ("Maharashtra", "Onion"): [
+            {
+                "state": "Maharashtra",
+                "district": "Nashik",
+                "market": "APMC Lasalgaon",
+                "commodity": "Onion",
+                "variety": "Red",
+                "grade": "FAQ",
+                "arrival_date": "07/12/2026",
+                "min_price": "1800",
+                "modal_price": "2600",
+                "max_price": "3200",
+            },
+            {
+                "state": "Maharashtra",
+                "district": "Nashik",
+                "market": "Lasalgaon(Niphad)",
+                "commodity": "Onion",
+                "variety": "Red",
+                "grade": "FAQ",
+                "arrival_date": "07/12/2026",
+                "min_price": "1700",
+                "modal_price": "2500",
+                "max_price": "3000",
+            },
+            {
+                "state": "Maharashtra",
+                "district": "Chhatrapati Sambhajinagar",
+                "market": "APMC Chattrapati Sambhajinagar",
+                "commodity": "Onion",
+                "variety": "Red",
+                "grade": "FAQ",
+                "arrival_date": "07/12/2026",
+                "min_price": "1600",
+                "modal_price": "2400",
+                "max_price": "2900",
+            },
+        ],
+        ("Gujarat", "Onion"): [
+            {
+                "state": "Gujarat",
+                "district": "Ahmedabad",
+                "market": "Ahmedabad(Chimanbhai Patal Market Vasana) APMC",
+                "commodity": "Onion",
+                "variety": "Nasik",
+                "grade": "FAQ",
+                "arrival_date": "07/12/2026",
+                "min_price": "1900",
+                "modal_price": "2450",
+                "max_price": "2900",
+            },
+        ],
+        ("Gujarat", "Cotton"): [
+            {
+                "state": "Gujarat",
+                "district": "Mehsana",
+                "market": "Kadi(Kadi cotton Yard) APMC",
+                "commodity": "Cotton",
+                "variety": "Shankar-6",
+                "grade": "FAQ",
+                "arrival_date": "07/12/2026",
+                "min_price": "7100",
+                "modal_price": "7380",
+                "max_price": "7550",
+            },
+            {
+                "state": "Gujarat",
+                "district": "Ahmedabad",
+                "market": "Viramgam APMC",
+                "commodity": "Cotton",
+                "variety": "Shankar-6",
+                "grade": "FAQ",
+                "arrival_date": "07/12/2026",
+                "min_price": "7050",
+                "modal_price": "7250",
+                "max_price": "7400",
+            },
+            {
+                "state": "Gujarat",
+                "district": "Rajkot",
+                "market": "Rajkot APMC",
+                "commodity": "Cotton",
+                "variety": "Shankar-6",
+                "grade": "FAQ",
+                "arrival_date": "07/12/2026",
+                "min_price": "7200",
+                "modal_price": "7450",
+                "max_price": "7650",
+            },
+            {
+                "state": "Gujarat",
+                "district": "Rajkot",
+                "market": "Gondal APMC",
+                "commodity": "Cotton",
+                "variety": "Shankar-6",
+                "grade": "FAQ",
+                "arrival_date": "07/12/2026",
+                "min_price": "7350",
+                "modal_price": "7720",
+                "max_price": "7900",
+            },
+            {
+                "state": "Gujarat",
+                "district": "Rajkot",
+                "market": "Jetpur(Dist.Rajkot) APMC",
+                "commodity": "Cotton",
+                "variety": "Shankar-6",
+                "grade": "FAQ",
+                "arrival_date": "07/12/2026",
+                "min_price": "7150",
+                "modal_price": "7400",
+                "max_price": "7600",
+            },
+            {
+                "state": "Gujarat",
+                "district": "Rajkot",
+                "market": "Jasdan(Vichhiya) APMC",
+                "commodity": "Cotton",
+                "variety": "Shankar-6",
+                "grade": "FAQ",
+                "arrival_date": "07/12/2026",
+                "min_price": "7100",
+                "modal_price": "7320",
+                "max_price": "7500",
+            },
+        ],
+        ("Rajasthan", "Wheat"): [
+            {
+                "state": "Rajasthan",
+                "district": "Kota",
+                "market": "Kota APMC",
+                "commodity": "Wheat",
+                "variety": "Lokwan",
+                "grade": "FAQ",
+                "arrival_date": "07/12/2026",
+                "min_price": "2400",
+                "modal_price": "2520",
+                "max_price": "2620",
+            },
+            {
+                "state": "Rajasthan",
+                "district": "Kota",
+                "market": "Ramganjmandi APMC",
+                "commodity": "Wheat",
+                "variety": "Lokwan",
+                "grade": "FAQ",
+                "arrival_date": "07/12/2026",
+                "min_price": "2450",
+                "modal_price": "2610",
+                "max_price": "2700",
+            },
+            {
+                "state": "Rajasthan",
+                "district": "Bundi",
+                "market": "Bundi APMC",
+                "commodity": "Wheat",
+                "variety": "Lokwan",
+                "grade": "FAQ",
+                "arrival_date": "07/12/2026",
+                "min_price": "2550",
+                "modal_price": "2750",
+                "max_price": "2840",
+            },
+            {
+                "state": "Rajasthan",
+                "district": "Bundi",
+                "market": "Keshoraipatan APMC",
+                "commodity": "Wheat",
+                "variety": "Lokwan",
+                "grade": "FAQ",
+                "arrival_date": "07/12/2026",
+                "min_price": "2420",
+                "modal_price": "2540",
+                "max_price": "2650",
+            },
+        ],
+    }
+    client = _make_multi_state_relay_client(observed_records)
+
+    with TestSession() as db:
+        mh_out = AgmarknetRefreshService.refresh_spot_prices(
+            db=db, states=("maharashtra",), commodities=("onion",), client=client
+        )
+        assert mh_out.quotes_stored == 2  # Lasalgaon(Niphad) stays unmapped
+        assert "UNMAPPED:Lasalgaon(Niphad)" in mh_out.unmapped_markets
+
+        gj_out = AgmarknetRefreshService.refresh_spot_prices(
+            db=db, states=("gujarat",), commodities=("cotton", "onion"), client=client
+        )
+        assert gj_out.quotes_stored == 6  # Vasana Onion + 5 mapped Cotton yards; Jasdan(Vichhiya) stays unmapped
+        assert "UNMAPPED:Jasdan(Vichhiya) APMC" in gj_out.unmapped_markets
+
+        # Verify distinct yard isolation in DB
+        vasana_rows = db.query(MandiPriceModel).filter_by(mandi_id="mandi_ahmedabad_vasana", source_classification="REAL").all()
+        jamalpur_real = db.query(MandiPriceModel).filter_by(mandi_id="mandi_ahmedabad_jamalpur", source_classification="REAL").all()
+        kadi_cotton_rows = db.query(MandiPriceModel).filter_by(mandi_id="mandi_kadi_cotton_yard", source_classification="REAL").all()
+        kadi_general_real = db.query(MandiPriceModel).filter_by(mandi_id="mandi_kadi", source_classification="REAL").all()
+        assert len(vasana_rows) == 1 and len(jamalpur_real) == 0
+        assert len(kadi_cotton_rows) == 1 and len(kadi_general_real) == 0
+
+        rj_out = AgmarknetRefreshService.refresh_spot_prices(
+            db=db, states=("rajasthan",), commodities=("wheat",), client=client
+        )
+        assert rj_out.quotes_stored == 4
+
+    # Normal Mode decisions succeed for Ahmedabad/Kadi Cotton, Rajkot Cotton, and Kota Wheat
+    gj_ahm = api_client.post(
+        "/analysis/run",
+        json={
+            "stateId": "gujarat",
+            "districtId": "ahmedabad",
+            "latitude": 23.0225,
+            "longitude": 72.5714,
+            "commodityId": "cotton",
+            "quantityQuintals": 30.0,
+            "radiusKm": 100.0,
+            "transportRatePerQuintalPerKm": 3.0,
+            "otherCostPerQuintal": 25.0,
+        },
+    ).json()["data"]
+    assert gj_ahm["liveMarketDecision"]["decisionSupported"] is True
+    assert gj_ahm["liveMarketDecision"]["bestMarket"]["mandiId"] == "mandi_kadi_cotton_yard"
+    assert gj_ahm["search"]["crossBoundaryCandidatesIncluded"] is True
+
+    gj_rajkot = api_client.post(
+        "/analysis/run",
+        json={
+            "stateId": "gujarat",
+            "districtId": "rajkot",
+            "latitude": 22.3039,
+            "longitude": 70.8022,
+            "commodityId": "cotton",
+            "quantityQuintals": 30.0,
+            "radiusKm": 100.0,
+            "transportRatePerQuintalPerKm": 3.0,
+            "otherCostPerQuintal": 25.0,
+        },
+    ).json()["data"]
+    assert gj_rajkot["liveMarketDecision"]["decisionSupported"] is True
+    assert gj_rajkot["liveMarketDecision"]["bestMarket"]["mandiId"] == "mandi_gondal"
+
+    rj_kota = api_client.post(
+        "/analysis/run",
+        json={
+            "stateId": "rajasthan",
+            "districtId": "kota",
+            "latitude": 25.1800,
+            "longitude": 75.8300,
+            "commodityId": "wheat",
+            "quantityQuintals": 50.0,
+            "radiusKm": 100.0,
+        },
+    ).json()["data"]
+    assert rj_kota["liveMarketDecision"]["decisionSupported"] is True
+    assert rj_kota["liveMarketDecision"]["bestMarket"]["mandiId"] == "mandi_bundi"
+

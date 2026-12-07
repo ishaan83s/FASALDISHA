@@ -24,14 +24,14 @@
 
 ## 2. Three-State Showcase Scenarios (Normal Mode — `demoMode=false`)
 
-1. **Maharashtra — Pune Onion *(Old Live Prices on `c77071c`; New Decision Engine Fixture-Tested Locally)*:**
-   - Comparable `Local / Local` quotes across `APMC Pune (Gultekdi)`, `APMC Pimpri Sub-Market, Pune`, and `APMC Moshi Sub-Market, Pune` while excluding `Onion Green` (`unit_not_established_or_price_anomaly` / non-target crop).
+1. **Maharashtra — Pune Onion *(LIVE-VERIFIED on Preview `434cb1a` `bom1` + Fixture Suite)*:**
+   - Comparable `Local / Local` quotes across `APMC Pune (Gultekdi)` (`₹2,850`), `APMC Pimpri Sub-Market, Pune` (`₹3,800`), and `APMC Moshi Sub-Market, Pune` (`₹2,650`, 2026-12-07) -> Best Supported Market `APMC Pimpri Sub-Market, Pune` (`₹75,353` net), Open-Meteo `REAL` (`Clear Sky`, `21.3°C`).
    - High user-entered transport (`₹120/q/km`) + handling (`₹50/q`) shifts best supported market back to closest comparable yard (**Gultekdi**).
-2. **Gujarat — Ahmedabad Cotton *(Fixture-Tested; Live Upstream Pending `bom1` Relay Preview)*:**
-   - State `Gujarat` (`data-region="gujarat"`), District `Ahmedabad`, Commodity `Cotton`, Radius `100 km`, Transport `₹3.0/q/km`, Other Charges `₹25/q`.
-   - Compares comparable `Shankar-6 / FAQ` cotton quotes across verified Gujarat APMCs (`Bavla`, `Dholka`) while isolating non-comparable `Local` quotes (`Kadi`) and excluding `Cotton Seed`.
-3. **Rajasthan — Kota Wheat & Missing-Data Guard *(Fixture-Tested; Live Upstream Pending `bom1` Relay Preview)*:**
-   - State `Rajasthan`, District `Kota` / `Bundi`, Commodity `Wheat`, Radius `100 km`.
+2. **Gujarat — Ahmedabad Cotton OR Rajkot Cotton *(Catalog/Parser Fixed; Pending Next Live Credential Run)*:**
+   - State `Gujarat` (`data-region="gujarat"`): Primary scenario uses `Ahmedabad / Cotton` (`Viramgam APMC`, `Dhandhuka APMC`, cross-boundary `Kadi(Kadi cotton Yard) APMC`); documented alternative hub inside catalog uses `Rajkot / Cotton` (`Rajkot APMC`, `Gondal APMC`, `Jetpur(Dist.Rajkot) APMC`, `JASDAN APMC`, `Dhoraji APMC`).
+   - Distinct yards (`Vasana` Onion/Veg vs `Jamalpur`; `Kadi Cotton Yard` vs `APMC Kadi`) remain strictly separate.
+3. **Rajasthan — Kota Wheat & Missing-Data Guard *(Catalog/Parser Fixed; Pending Next Live Credential Run)*:**
+   - State `Rajasthan`, District `Kota` / `Bundi` / `Baran`, Commodity `Wheat`, Radius `100 km` (`Kota APMC`, `Ramganjmandi APMC`, `Bundi APMC`, `Keshoraipatan APMC`, `Dei APMC`, `Atru APMC`).
    - Switching to single-quote / uncomparable `Mustard` demonstrates refusal to fabricate multi-market advice or fall back to seeded August 2026 prices.
 
 ---

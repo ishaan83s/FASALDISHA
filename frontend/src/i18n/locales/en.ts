@@ -180,7 +180,7 @@ export const en: TranslationDictionary = {
     liveDecisionDatedTag: '🕒 DATED CACHE MARKET COMPARISON',
     liveDecisionEyebrow: 'Evidence-Backed Current Market Choice',
     liveDecisionSellAtTitle: 'Sell at {mandi}',
-    liveDecisionSellLocalTitle: 'Sell Now at {mandi}',
+    liveDecisionSellLocalTitle: 'Best Supported Market: {mandi}',
     liveDecisionNetProceedsLabel: 'Estimated Net Proceeds (Spot Basis)',
     liveDecisionNetSubtext: '₹{gross} gross − ₹{cost} est. transport/handling',
     liveDecisionBestMarketLabel: 'Best Supported Market & Spot Price',

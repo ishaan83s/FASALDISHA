@@ -180,7 +180,7 @@ export const hi: TranslationDictionary = {
     liveDecisionDatedTag: '🕒 पुराने कैश्ड वास्तविक भाव तुलना',
     liveDecisionEyebrow: 'तथ्य-आधारित वर्तमान मंडी विकल्प',
     liveDecisionSellAtTitle: '{mandi} में बेचें',
-    liveDecisionSellLocalTitle: '{mandi} में अभी बेचें',
+    liveDecisionSellLocalTitle: 'उपलब्ध तुलनीय भावों के आधार पर बेहतर मंडी: {mandi}',
     liveDecisionNetProceedsLabel: 'अनुमानित शुद्ध प्राप्ति (स्पॉट आधार)',
     liveDecisionNetSubtext: '₹{gross} सकल − ₹{cost} अनुमानित परिवहन/खर्च',
     liveDecisionBestMarketLabel: 'सर्वोत्तम समर्थित मंडी एवं स्पॉट भाव',

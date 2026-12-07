@@ -205,6 +205,81 @@ def _make_mock_agmarknet_client(
     )
 
 
+def test_pune_refresh_uses_relay_credentials_and_imports_both_crops(isolated_env):
+    monkeypatch = isolated_env["monkeypatch"]
+    relay_url = "https://relay.example.test/api/agmarknet-relay"
+    relay_token = "test-relay-token"
+    monkeypatch.setattr(ag_mod.settings, "AGMARKNET_RELAY_URL", relay_url)
+    monkeypatch.setattr(ag_mod.settings, "AGMARKNET_RELAY_TOKEN", relay_token)
+    requests = []
+    records = {"Onion": PUNE_ONION_RECORDS[:1], "Tomato": PUNE_TOMATO_RECORDS[:1]}
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        assert request.url.copy_with(query=None) == httpx.URL(relay_url)
+        assert request.headers["Authorization"] == f"Bearer {relay_token}"
+        assert "api-key" not in request.url.params
+        assert request.url.params["filters[state]"] == "Maharashtra"
+        assert request.url.params["filters[district]"] == "Pune"
+        crop = request.url.params["filters[commodity]"]
+        requests.append(crop)
+        return httpx.Response(200, json={"records": records[crop], "total": 1})
+
+    with httpx.Client(transport=httpx.MockTransport(handle)) as http_client:
+        client = AgmarknetClient(api_key="", http_client=http_client)
+        with isolated_env["SessionLocal"]() as db:
+            outcome = AgmarknetRefreshService.refresh_pune_spot_prices(db=db, client=client)
+
+    assert requests == ["Onion", "Tomato"]
+    assert outcome.status == "SUCCESS"
+    assert outcome.quotes_stored == 2
+
+
+def test_relay_failure_keeps_cached_quotes_atomic_and_public_errors_safe(isolated_env, monkeypatch):
+    """A failed second crop must not commit the first crop or expose relay diagnostics."""
+    monkeypatch.setattr(ag_mod.settings, "AGMARKNET_RELAY_URL", "https://relay.example.test/api/agmarknet-relay")
+    monkeypatch.setattr(ag_mod.settings, "AGMARKNET_RELAY_TOKEN", "fixture-relay-token")
+    fail_tomato = False
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        crop = request.url.params["filters[commodity]"]
+        if fail_tomato and crop == "Tomato":
+            return httpx.Response(401, text="Private relay diagnostic: fixture-relay-token")
+        records = PUNE_ONION_RECORDS[:1] if crop == "Onion" else PUNE_TOMATO_RECORDS[:1]
+        if fail_tomato:
+            records = [{**records[0], "modal_price": 3200}]
+        return httpx.Response(200, json={"records": records, "total": len(records)})
+
+    with httpx.Client(transport=httpx.MockTransport(handle)) as http:
+        client = AgmarknetClient(api_key="", http_client=http, max_retries=0)
+        with isolated_env["SessionLocal"]() as db:
+            first = AgmarknetRefreshService.refresh_pune_spot_prices(db=db, client=client)
+            assert first.quotes_stored == 2
+            before = sorted((p.commodity_id, p.modal_price, p.price_date) for p in
+                            db.query(MandiPriceModel).filter(MandiPriceModel.source != "SEEDED"))
+        fail_tomato = True
+        with isolated_env["SessionLocal"]() as db:
+            failed = AgmarknetRefreshService.refresh_pune_spot_prices(db=db, client=client)
+            assert failed.status == "FAILED"
+            assert "fixture-relay-token" not in (failed.error_message or "")
+            after = sorted((p.commodity_id, p.modal_price, p.price_date) for p in
+                           db.query(MandiPriceModel).filter(MandiPriceModel.source != "SEEDED"))
+        assert after == before
+
+    response = isolated_env["client"].post("/analysis/run", json={
+        "stateId": "maharashtra", "districtId": "pune", "latitude": 18.5204,
+        "longitude": 73.8567, "commodityId": "onion", "quantityQuintals": 25,
+        "radiusKm": 100, "demoMode": False,
+    })
+    assert response.status_code == 200
+    comparison = response.json()["data"]["livePriceComparison"]
+    assert comparison["refreshStatus"]["status"] == "FAILED"
+    assert comparison["refreshStatus"]["errorMessage"] is None
+    assert any(o["modalPrice"] == 3100 and o["reportedDate"] == "2026-12-06"
+               for o in comparison["observations"])
+    assert "Private relay diagnostic" not in response.text
+    assert "fixture-relay-token" not in response.text
+
+
 def _assert_legacy_pipeline_gated(data: Dict[str, Any]) -> None:
     """Assert legacy forecasts, synthetic buyers, sell/wait advice, and take-home estimates are gated."""
     assert data["demoMode"] is False
@@ -650,7 +725,8 @@ def test_timeout_or_missing_without_cache_never_fabricates_price(isolated_env):
     assert live_cmp["comparisonAvailable"] is False
     assert live_cmp["refreshStatus"]["status"] == "FAILED"
     assert live_cmp["comparableGroups"] == []
-    assert "refresh failed/timed out" in live_cmp["unavailableReason"]
+    assert live_cmp["refreshStatus"]["errorMessage"] is None
+    assert live_cmp["unavailableReason"] == "Mandi prices are temporarily unavailable. Please try again later."
     obs_by_id = {o["mandiId"]: o for o in live_cmp["observations"]}
     assert {"mandi_pune_gultekdi", "mandi_pune_pimpri", "mandi_pune_moshi"}.issubset(obs_by_id.keys())
     for obs in live_cmp["observations"]:

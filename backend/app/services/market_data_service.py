@@ -207,7 +207,6 @@ class MarketDataService:
                 if latest_success
                 else None
             ),
-            error_message=latest_attempt.error_message,
         )
 
     @classmethod
@@ -405,10 +404,7 @@ class MarketDataService:
         if not comparison_available:
             if not available_quotes:
                 if refresh_status.status == "FAILED":
-                    unavailable_reason = (
-                        "Comparison unavailable: the latest AGMARKNET refresh failed/timed out and no "
-                        "previously cached real quotes exist for nearby mandis. Seeded demo prices are excluded."
-                    )
+                    unavailable_reason = "Mandi prices are temporarily unavailable. Please try again later."
                 else:
                     unavailable_reason = (
                         "Comparison unavailable: no verified AGMARKNET spot quotes have been imported yet "

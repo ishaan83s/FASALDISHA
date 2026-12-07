@@ -372,6 +372,7 @@ export interface TranslationDictionary {
     missingMandisHeader: string;
     missingMandiActiveNote: string;
     refreshOutageNotice: string;
+    rupeesPerQuintal: string;
     noPriceDash: string;
     ageDaysSuffix: string;
   };

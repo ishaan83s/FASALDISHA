@@ -385,11 +385,13 @@ function assertNoLegacyCards(html, label) {
 function assertOutageDashboard(html) {
   for (const required of [
     'Reported Mandi Price Comparison',
+    'New mandi prices are temporarily unavailable. Please try again later.',
     'No Reported Quote',
     'APMC Pune (Gultekdi)',
   ]) {
     assert(html.includes(required), `Outage dashboard missing required text: ${required}`);
   }
+  assert(!html.includes('Simulated AGMARKNET timeout'), 'Outage dashboard exposed the refresh error');
   assertNoLegacyCards(html, 'Empty cache dashboard');
 }
 
@@ -426,6 +428,7 @@ function assertOneCurrentDashboard(html) {
 function assertLiveDashboard(html) {
   for (const required of [
     'Reported Mandi Price Comparison',
+    '₹/quintal',
     'Estimated Gross Sale Value',
     'Current Quote',
     '₹2,800',

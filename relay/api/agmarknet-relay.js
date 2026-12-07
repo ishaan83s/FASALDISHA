@@ -33,7 +33,7 @@ export default async function handler(req, res) {
   const apiKey = process.env.DATA_GOV_API_KEY?.trim();
   if (!apiKey) return res.status(503).json({ error: 'AGMARKNET relay is not configured' });
 
-  const query = req.query;
+  const query = req.query ?? {};
   const crop = query['filters[commodity]'];
   const limit = parsePageNumber(query.limit, 500);
   const offset = parsePageNumber(query.offset, 10000);
@@ -64,10 +64,10 @@ export default async function handler(req, res) {
     if (!Array.isArray(payload?.records)) {
       return res.status(502).json({ error: 'Invalid AGMARKNET response' });
     }
-    const records = payload.records
-      .filter((record) => record && typeof record === 'object' && !Array.isArray(record))
-      .map((record) => Object.fromEntries(quoteFields.flatMap((field) => {
-        const value = record[field];
+    // Keep one entry per upstream row: the importer uses page length to advance
+    // offsets. Empty objects are safely rejected by its existing quote validator.
+    const records = payload.records.map((record) => Object.fromEntries(quoteFields.flatMap((field) => {
+        const value = record?.[field];
         if (typeof value === 'string' || typeof value === 'number') return [[field, value]];
         return [];
       })));

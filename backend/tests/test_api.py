@@ -381,4 +381,61 @@ def test_db_migration_error_handling(monkeypatch):
         session.init_db()
 
 
+def test_live_open_meteo_weather_endpoint(monkeypatch):
+    """Test 15: Verify /weather/live fetches and maps Open-Meteo telemetry with REAL provenance."""
+    from app.services import weather_service
+
+    weather_service._weather_cache.clear()
+
+    class MockResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "current": {
+                    "time": "2026-12-06T13:15",
+                    "temperature_2m": 30.6,
+                    "relative_humidity_2m": 33,
+                    "precipitation": 0.0,
+                    "rain": 0.0,
+                    "weather_code": 0,
+                    "wind_speed_10m": 4.0,
+                },
+                "daily": {
+                    "time": ["2026-12-06"],
+                    "weather_code": [1],
+                    "temperature_2m_max": [31.3],
+                    "temperature_2m_min": [19.4],
+                    "precipitation_sum": [0.0],
+                    "precipitation_probability_max": [0],
+                },
+            }
+
+    monkeypatch.setattr(weather_service.httpx, "get", lambda *args, **kwargs: MockResponse())
+
+    res = client.get("/weather/live?latitude=18.52&longitude=73.85&stateId=maharashtra&districtId=pune")
+    assert res.status_code == 200
+    payload = res.json()
+    assert payload["success"] is True
+    w = payload["data"]
+    assert w["status"] == "ACTIVE"
+    assert w["classification"] == "REAL"
+    assert w["impactLevel"] == "LOW"
+    assert w["temperatureC"] == 30.6
+    assert w["tempMaxC"] == 31.3
+    assert w["tempMinC"] == 19.4
+    assert w["weatherCode"] == 0
+    assert w["conditionLabel"] == "Clear Sky"
+    assert w["locationName"] == "Pune, Maharashtra"
+    assert w["sourceLabel"] == "Open-Meteo Live Forecast API"
+
+    # Second call for same coordinate grid uses cached REAL data
+    res_cached = client.get("/weather/live?latitude=18.52&longitude=73.85&stateId=maharashtra&districtId=pune")
+    assert res_cached.status_code == 200
+    assert res_cached.json()["data"]["classification"] == "CACHED_REAL"
+    weather_service._weather_cache.clear()
+
+
+
 

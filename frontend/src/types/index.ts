@@ -142,6 +142,18 @@ export interface WeatherSignal {
   events: WeatherEventDetail[];
   classification: DataClassification;
   sourceLabel: string;
+  temperatureC?: number | null;
+  tempMaxC?: number | null;
+  tempMinC?: number | null;
+  weatherCode?: number | null;
+  conditionLabel?: string | null;
+  humidityPercent?: number | null;
+  windSpeedKmh?: number | null;
+  precipitationMm?: number | null;
+  precipitationProbability?: number | null;
+  locationName?: string | null;
+  observedAt?: string | null;
+  isDay?: boolean | null;
 }
 
 export interface BuyerSignal {

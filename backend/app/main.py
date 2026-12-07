@@ -18,6 +18,7 @@ from app.api.routes import (
     geography_router,
     crops_router,
     analysis_router,
+    weather_router,
 )
 
 logging.basicConfig(
@@ -127,6 +128,7 @@ app.include_router(health_router)
 app.include_router(geography_router)
 app.include_router(crops_router)
 app.include_router(analysis_router)
+app.include_router(weather_router)
 
 
 if __name__ == "__main__":

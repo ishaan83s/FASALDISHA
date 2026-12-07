@@ -142,6 +142,8 @@ export const en: TranslationDictionary = {
     targetMandi: 'Target Mandi',
     kmAway: '{distance} km away',
     grossTransitFormula: '₹{gross} gross - ₹{transit} transit',
+    pauseBackgroundMotion: 'Pause background animation',
+    playBackgroundMotion: 'Play background animation',
   },
 
   forecast: {
@@ -251,6 +253,25 @@ export const en: TranslationDictionary = {
     optimalConditions: 'Optimal Weather & Transit Conditions',
     noDisruptions: 'No active transit disruptions detected. {source}',
     heavyRainAlert: 'Heavy Rain Alert ({source})',
+    liveSourceLabel: 'Open-Meteo Live Forecast',
+    loadingLive: 'Updating live weather...',
+    highLowTemp: 'H:{max}° L:{min}°',
+    humidityShort: '{value}% Humidity',
+    windShort: '{value} km/h Wind',
+    precipShort: '{value} mm Rain',
+    conditions: {
+      clearSky: 'Clear Sky',
+      mainlyClear: 'Mainly Clear',
+      partlyCloudy: 'Partly Cloudy',
+      overcast: 'Overcast',
+      fog: 'Foggy',
+      drizzle: 'Light Drizzle',
+      rain: 'Moderate Rain',
+      heavyRain: 'Heavy Rain',
+      snow: 'Snowfall',
+      showers: 'Rain Showers',
+      thunderstorm: 'Thunderstorm',
+    },
   },
 
   audit: {

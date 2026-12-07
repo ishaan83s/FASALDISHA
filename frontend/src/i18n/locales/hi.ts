@@ -142,6 +142,8 @@ export const hi: TranslationDictionary = {
     targetMandi: 'लक्षित मंडी',
     kmAway: '{distance} किमी दूर',
     grossTransitFormula: '₹{gross} कुल - ₹{transit} परिवहन',
+    pauseBackgroundMotion: 'पृष्ठभूमि एनीमेशन रोकें',
+    playBackgroundMotion: 'पृष्ठभूमि एनीमेशन चलाएं',
   },
 
   forecast: {
@@ -251,6 +253,25 @@ export const hi: TranslationDictionary = {
     optimalConditions: 'अनुकूल मौसम एवं परिवहन स्थिति',
     noDisruptions: 'कोई सक्रिय परिवहन व्यवधान नहीं पाया गया। {source}',
     heavyRainAlert: 'भारी बारिश की चेतावनी ({source})',
+    liveSourceLabel: 'ओपन-मीटियो लाइव मौसम',
+    loadingLive: 'लाइव मौसम लोड हो रहा है...',
+    highLowTemp: 'अधिकतम:{max}° न्यूनतम:{min}°',
+    humidityShort: '{value}% नमी',
+    windShort: '{value} किमी/घंटा हवा',
+    precipShort: '{value} मिमी बारिश',
+    conditions: {
+      clearSky: 'साफ़ आसमान',
+      mainlyClear: 'मुख्यतः साफ़',
+      partlyCloudy: 'आंशिक बादल',
+      overcast: 'घने बादल',
+      fog: 'कोहरा',
+      drizzle: 'हल्की बूंदाबांदी',
+      rain: 'मध्यम बारिश',
+      heavyRain: 'तेज़ बारिश',
+      snow: 'बर्फबारी',
+      showers: 'बौछारें',
+      thunderstorm: 'आंधी-तूफ़ान',
+    },
   },
 
   audit: {

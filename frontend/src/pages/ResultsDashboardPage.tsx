@@ -39,6 +39,8 @@ export const ResultsDashboardPage: React.FC<ResultsDashboardPageProps> = ({
         forecast={result.forecast}
         topMandi={topMandi}
         commodityName={result.commodity.commodityName}
+        farmerContext={result.farmerContext}
+        weather={result.weather}
       />
 
       {/* 3. Expected Day 1 -> Day 14 Price Trend (Level 3) */}
@@ -80,6 +82,7 @@ export const ResultsDashboardPage: React.FC<ResultsDashboardPageProps> = ({
           <WeatherImpactCard
             weather={result.weather}
             commodityName={result.commodity.commodityName}
+            farmerContext={result.farmerContext}
           />
         </div>
       </div>

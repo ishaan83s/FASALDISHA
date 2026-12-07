@@ -34,6 +34,9 @@ export const LivePriceComparisonCard: React.FC<LivePriceComparisonCardProps> = (
     return null;
   }
 
+  const formatUnit = (unit?: string | null) =>
+    unit === 'INR/quintal' ? t('livePrices.rupeesPerQuintal') : unit || t('livePrices.noPriceDash');
+
   const renderFreshnessBadge = (obs: LivePriceObservation) => {
     const map: Record<
       LiveQuoteFreshness,
@@ -124,7 +127,7 @@ export const LivePriceComparisonCard: React.FC<LivePriceComparisonCardProps> = (
                   {formatInr(obs.minPrice)} – {formatInr(obs.maxPrice)}
                 </div>
                 <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
-                  {obs.unit || '—'}
+                  {formatUnit(obs.unit)}
                 </div>
               </td>
               <td className="px-3.5 py-3 align-top text-right font-bold text-agri-700 dark:text-agri-300">
@@ -166,6 +169,9 @@ export const LivePriceComparisonCard: React.FC<LivePriceComparisonCardProps> = (
   const unavailableMandis = comparison.observations.filter(
     (obs) => obs.freshness === 'UNAVAILABLE'
   );
+  const refreshFailed = comparison.refreshStatus?.status === 'FAILED';
+  const showComparisonReason = !comparison.comparisonAvailable && comparison.unavailableReason &&
+    (!refreshFailed || availableUncompared.length > 0);
 
   return (
     <section
@@ -198,22 +204,15 @@ export const LivePriceComparisonCard: React.FC<LivePriceComparisonCardProps> = (
       </div>
 
       {/* Refresh Outage Alert if latest feed run failed */}
-      {comparison.refreshStatus?.status === 'FAILED' && (
+      {refreshFailed && (
         <div className="flex items-start gap-2.5 p-3 rounded-2xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200">
           <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-          <div>
-            <p className="font-semibold">{t('livePrices.refreshOutageNotice')}</p>
-            {comparison.refreshStatus.errorMessage && (
-              <p className="text-[11px] opacity-80 mt-0.5">
-                {comparison.refreshStatus.errorMessage}
-              </p>
-            )}
-          </div>
+          <p className="font-semibold">{t('livePrices.refreshOutageNotice')}</p>
         </div>
       )}
 
       {/* Explicit Unavailability Notice if < 2 Comparable Quotes */}
-      {!comparison.comparisonAvailable && comparison.unavailableReason && (
+      {showComparisonReason && (
         <div className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200">
           <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
           <p className="font-medium leading-relaxed">{comparison.unavailableReason}</p>
@@ -234,7 +233,7 @@ export const LivePriceComparisonCard: React.FC<LivePriceComparisonCardProps> = (
               {group.grade ? ` / ${group.grade})` : group.variety ? ')' : ''}
             </div>
             <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
-              {group.unit} • {group.reportedDateWindow}
+              {formatUnit(group.unit)} • {group.reportedDateWindow}
             </div>
           </div>
           {renderQuotesTable(group.quotes)}

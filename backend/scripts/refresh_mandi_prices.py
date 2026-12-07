@@ -9,7 +9,7 @@ to the FastAPI web service (`uvicorn app.main:app`):
 
 Exit codes:
     0 -> Refresh completed (`IMPORTED_QUOTES` or `ZERO_USABLE_QUOTES`).
-    1 -> Missing `DATA_GOV_API_KEY` (`SKIPPED_MISSING_CONFIG`) or upstream/DB error (`FAILED`).
+    1 -> Missing/invalid feed configuration (`SKIPPED_MISSING_CONFIG`) or upstream/DB error (`FAILED`).
 """
 from __future__ import annotations
 

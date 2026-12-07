@@ -1,6 +1,18 @@
 # Deploying Live AGMARKNET Pune Spot Prices on Render (`fasaldisha-backend`)
 
-This guide covers preparing the existing Render backend service (`fasaldisha-backend.onrender.com`) from branch `feature/live-mandi-prices` to ingest verified Pune **Onion** and **Tomato** spot quotes from AGMARKNET / `data.gov.in` (`9ef84268-d588-465a-a308-a864a43d0070`) and serve them through the normal farmer analysis flow (`demoMode=false`).
+This guide covers preparing the Render backend to ingest Pune **Onion** and **Tomato** spot quotes through the isolated Mumbai Vercel relay and serve them through the normal farmer analysis flow (`demoMode=false`). Configuration and deployment require separate owner authorization; local implementation does not establish production readiness.
+
+## Relay architecture and release gates
+
+Browser → frontend → Render → authenticated Vercel Mumbai relay → `data.gov.in` resource `9ef84268-d588-465a-a308-a864a43d0070`.
+
+- The Vercel project root must be `relay`; `relay/vercel.json` pins functions to `bom1`. Only `relay/api/agmarknet-relay.js` is shipped as an API endpoint. Do not restore preview verification or key-comparison endpoints, including the duplicate raw-record relay under `frontend/api` from older work.
+- The relay owns the government API key. Render sends a separate private bearer token in the `Authorization` header. Neither credential belongs in frontend configuration, URLs, logs, or public responses.
+- The relay retrieves allowlisted upstream fields. Render retains quote validation, exact market mapping, persistence, comparison, and freshness decisions. Current importer mappings cover APMC Pune, Pimpri, and Moshi; other upstream markets are skipped rather than guessed.
+- The relay accepts exact Onion/Tomato and Maharashtra/Pune filters, limits of 1–500, and offsets of 0–10000. It rejects redirects and uses a 10-second upstream timeout and `Cache-Control: no-store` responses.
+- Once a relay URL is configured, failures never fall back to a direct government request. Missing relay credentials, redirects, login HTML, malformed payloads, and transport errors fail the refresh while preserving prior real quotes and their report dates.
+- Before production: resolve Vercel deployment protection for machine-to-machine access, verify the authorized government credential, confirm authoritative dataset units, and check retained older deployments/logs. Removing diagnostics from this source does not remove old deployments.
+- Unit handling retains the existing pilot convention (`INR/quintal`) and explicit non-quintal rejection. The December 7 audit did not independently establish units from the authoritative upstream schema; obtain that evidence before release.
 
 ---
 
@@ -9,7 +21,7 @@ This guide covers preparing the existing Render backend service (`fasaldisha-bac
 - **Normal Mode (`demoMode=false`, default):** Shows reported AGMARKNET spot quotes, source (`AGMARKNET / data.gov.in`), reporting date, freshness (`CURRENT`, `DATED_LAST_KNOWN`, `UNAVAILABLE`), verified unit (`INR/quintal`), and batch **Estimated Gross Sale Value**. Legacy ML forecasts, synthetic buyer scores, sell-or-wait advice, and take-home estimates are **disabled** and never fall back to seeded `2026-08-21` demo rows.
 - **Explicit Demo Mode (`demoMode=true`):** Keeps legacy August 2026 seeded scenarios accessible only when explicitly requested by the caller or UI checkbox.
 - **Weather Note:** Live Open-Meteo fetching currently exists only in `ml/src/weather_service.py` (used by standalone `ml/src/forecast.py`). The FastAPI `POST /analysis/run` flow calls `backend/app/services/weather_service.py`, which returns `SEEDED` weather data. Weather cards therefore remain gated under `demoMode=true` so seeded weather is never presented as live in normal mode.
-- **No Network Calls in Build or Farmer Requests:** `pip install` never calls `data.gov.in`, and `POST /analysis/run` reads only local database observations. All upstream AGMARKNET requests execute inside the standalone CLI refresh command.
+- **No AGMARKNET Network Calls in Build or Farmer Requests:** `POST /analysis/run` reads local database observations. Feed requests run in the CLI/scheduled refresh or the opt-in background startup refresh.
 
 ---
 
@@ -30,13 +42,11 @@ Because the repository contains no `render.yaml` or Blueprint manifest, live Ren
 
 ---
 
-## Step 1 — Add `DATA_GOV_API_KEY` Without Redeploying Yet
+## Step 1 — Configure Relay and Backend Separately (Only When Authorized)
 
-1. Open the Render Dashboard → select your web service **`fasaldisha-backend`**.
-2. Go to the **Environment** tab.
-3. Under **Environment Variables**, click **Add Environment Variable**:
-   - **Key:** `DATA_GOV_API_KEY`
-   - **Value:** *(paste your personal `data.gov.in` API key directly here — never use the public documentation sample key)*
+1. On the isolated **Vercel relay project**, configure masked server-side `DATA_GOV_API_KEY` (authorized government credential, not the published sample key) and `AGMARKNET_RELAY_TOKEN` in the intended environment. Preview branch variables do not establish production configuration. Never copy or rotate credentials without owner approval.
+2. On **Render**, configure `AGMARKNET_RELAY_URL` as the selected HTTPS `/api/agmarknet-relay` endpoint, without embedded credentials, query, or fragment, and `AGMARKNET_RELAY_TOKEN` as the matching owner-approved token.
+3. Render does not require `DATA_GOV_API_KEY` in relay mode. Do not remove an existing credential without owner approval. For optional direct local testing only, leave both relay variables empty and use a local government key; a token without a relay URL is a configuration error.
 4. Optionally add/verify configuration variables (defaults shown match `backend/app/config/settings.py`):
    - `AGMARKNET_REFRESH_ON_STARTUP` = `true` *(recommended **only** when your Render service has no Shell tab or no shared database/cron access; off/`false` by default — triggers an asynchronous background import of Pune onion & tomato right after DB init without blocking startup)*
    - `AGMARKNET_TIMEOUT_SECONDS` = `15.0`
@@ -55,7 +65,7 @@ Check `fasaldisha-backend` **Environment** (`DATABASE_URL`) and **Disks** tabs, 
 - **Code Readiness:**
   - `backend/requirements.txt` includes `psycopg2-binary>=2.9.9`.
   - `backend/app/db/session.py` normalizes Render `postgres://` URLs to `postgresql://`, enables `pool_pre_ping=True`, and runs dialect-safe compatibility migrations (`init_db()`) on both SQLite and PostgreSQL (`CREATE TABLE` / `ALTER TABLE ... ADD COLUMN` / `CREATE UNIQUE INDEX IF NOT EXISTS`).
-- **Requirement:** Both the **web service** and any **separate Render Cron Job** must reference the **exact same Postgres `DATABASE_URL`** and **`DATA_GOV_API_KEY`**.
+- **Requirement:** The web service and any separate Render Cron Job must use the same Postgres database, `AGMARKNET_RELAY_URL`, and matching `AGMARKNET_RELAY_TOKEN`.
 - **Credential Sharing:** Use a **Render Environment Group** linked to both services, or configure both secret variables identically on the Cron Job service.
 
 ### Option B — SQLite on a Persistent Disk (`Disks` shows a mount path, e.g. `/var/data`)
@@ -100,7 +110,7 @@ When ready to deploy `feature/live-mandi-prices` (or the merged branch containin
 
 ### Option 1 — Startup Background Refresh (No Shell Tab & No `DATABASE_URL`)
 
-When `DATA_GOV_API_KEY` and `AGMARKNET_REFRESH_ON_STARTUP=true` are configured in Render **Environment**:
+When `AGMARKNET_RELAY_URL`, `AGMARKNET_RELAY_TOKEN`, and `AGMARKNET_REFRESH_ON_STARTUP=true` are configured in Render:
 
 1. FastAPI starts immediately, initializes SQLite schema & catalog (`init_db()` + `seed_database()`), and launches Pune onion & tomato ingestion in a background worker thread without blocking `/health`.
 2. Open Render **Logs** for `fasaldisha-backend` and verify the non-secret startup outcome:
@@ -108,18 +118,18 @@ When `DATA_GOV_API_KEY` and `AGMARKNET_REFRESH_ON_STARTUP=true` are configured i
    - Success (`IMPORTED_QUOTES`): `Startup AGMARKNET refresh completed: status=SUCCESS classification=IMPORTED_QUOTES quotes_stored=... quotes_skipped=... summary=...`
    - Valid feed with zero usable Pune onion/tomato records (`ZERO_USABLE_QUOTES`): `Startup AGMARKNET refresh completed: status=SUCCESS classification=ZERO_USABLE_QUOTES quotes_stored=0 ...`
    - Failure/timeout (`FAILED`): `Startup AGMARKNET refresh finished without importing new quotes: status=FAILED classification=FAILED summary=...` *(server keeps running cleanly; normal flow continues returning `UNAVAILABLE` with zero seeded prices)*.
-3. Check the API response `livePriceComparison.refreshStatus` (Step 6 below) — after startup completes, `"status"` transitions from `"NEVER_RUN"` to `"SUCCESS"` (or `"FAILED"` / `"SKIPPED"` with sanitized `errorMessage`).
+3. Check `livePriceComparison.refreshStatus` — status transitions from `NEVER_RUN` to `SUCCESS`, `FAILED`, or `SKIPPED`. Public `errorMessage` stays null; operational details are confined to redacted internal logs/refresh records. The farmer sees a generic outage message.
 
 ### Option 2 — Manual / Cron CLI Run (If Using Shell or Shared PostgreSQL Cron)
 
-Execute the CLI from the **`backend`** directory in an environment with access to `DATA_GOV_API_KEY` and the target database:
+Execute the CLI from the **`backend`** directory with relay configuration and the target database:
 
 ```bash
 cd backend   # skip if Shell opens directly in Root Directory `backend`
 python -m scripts.refresh_mandi_prices --commodities onion tomato
 ```
 
-- **Prerequisites:** `DATA_GOV_API_KEY` set in runtime environment; `DATABASE_URL` identical to the web service; working directory `backend/` so `scripts` and relative SQLite paths match `uvicorn`.
+- **Prerequisites:** `AGMARKNET_RELAY_URL` and `AGMARKNET_RELAY_TOKEN` set in runtime environment; `DATABASE_URL` identical to the web service; working directory `backend/` so `scripts` and relative SQLite paths match `uvicorn`.
 - **Idempotency & Outage Safety:** Re-running updates existing quotes in place without creating duplicates. Network failures abort before committing partial batches and preserve last-known cached quotes with their original `price_date`. Full request URLs and keys are redacted before logging or saving `market_refresh_runs.error_message`.
 
 ### Interpreting Exit Codes & Outcome Classification
@@ -131,7 +141,7 @@ Both startup logs and CLI JSON (all credentials redacted) distinguish:
 | `IMPORTED_QUOTES` | `SUCCESS` | `0` | Valid AGMARKNET quotes (`quotes_stored > 0`) were normalized and persisted in DB. |
 | `ZERO_USABLE_QUOTES` | `SUCCESS` | `0` | AGMARKNET returned `200 OK`, but `0` usable quotes matched Pune Onion/Tomato after exact crop/market/unit checks (check `records_fetched`, `skip_reasons`, `unmapped_markets`); prior cached quotes remain untouched. |
 | `FAILED` | `FAILED` | `1` | HTTP error, timeout, or DB failure (check sanitized `error_message`); prior cached quotes were preserved. |
-| `SKIPPED_MISSING_CONFIG` | `SKIPPED` | `1` | `DATA_GOV_API_KEY` was empty/missing in the runtime environment. |
+| `SKIPPED_MISSING_CONFIG` | `SKIPPED` | `1` | Feed configuration is missing or invalid (including relay URL/token). |
 
 ---
 
@@ -146,7 +156,7 @@ Both startup logs and CLI JSON (all credentials redacted) distinguish:
      ```bash
      python -m scripts.refresh_mandi_prices --commodities onion tomato
      ```
-  4. Set a schedule such as `0 6,14 * * *` (UTC — aligns with midday/evening IST AGMARKNET updates) and share both `DATABASE_URL` and `DATA_GOV_API_KEY` via a Render **Environment Group**.
+  4. Choose an owner-approved schedule and share `DATABASE_URL`, `AGMARKNET_RELAY_URL`, and `AGMARKNET_RELAY_TOKEN` via a private Render Environment Group. The government key remains on Vercel.
 - **If using SQLite on a Persistent Disk:**
   - Do **not** use a separate Cron Job service (disks cannot be shared across services). Schedule refreshes inside the web service runtime/process using `run_scheduled_mandi_price_refresh()`, pointing to `sqlite:////<mount-path>/fasal_disha.db`.
 

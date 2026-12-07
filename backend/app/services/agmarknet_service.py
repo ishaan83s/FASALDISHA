@@ -49,7 +49,7 @@ _API_KEY_URL_PATTERN = re.compile(r"([?&]api-key=)[^&\s'\"]+", re.IGNORECASE)
 def redact_secrets(text: str, secret: Optional[str] = None) -> str:
     """Strip data.gov.in api-key values from URLs, logs, and exception strings."""
     cleaned = _API_KEY_URL_PATTERN.sub(r"\1REDACTED", text or "")
-    for candidate in (secret, settings.DATA_GOV_API_KEY):
+    for candidate in (secret, settings.DATA_GOV_API_KEY, settings.AGMARKNET_RELAY_TOKEN):
         if candidate and candidate.strip():
             cleaned = cleaned.replace(candidate.strip(), "<REDACTED>")
     return cleaned
@@ -351,6 +351,8 @@ class AgmarknetClient:
         self.api_key = (settings.DATA_GOV_API_KEY if api_key is None else api_key).strip()
         self.base_url = (base_url or settings.DATA_GOV_BASE_URL).rstrip("/")
         self.resource_id = (resource_id or settings.DATA_GOV_RESOURCE_ID_AGMARKNET).strip()
+        self.relay_url = settings.AGMARKNET_RELAY_URL.strip()
+        self.relay_token = settings.AGMARKNET_RELAY_TOKEN.strip()
         self.timeout_seconds = float(timeout_seconds or settings.AGMARKNET_TIMEOUT_SECONDS)
         self.max_retries = int(max_retries if max_retries is not None else settings.AGMARKNET_MAX_RETRIES)
         self.page_limit = int(page_limit or settings.AGMARKNET_PAGE_LIMIT)
@@ -365,9 +367,8 @@ class AgmarknetClient:
         commodity: str,
         offset: int,
     ) -> Dict[str, Any]:
-        endpoint = f"{self.base_url}/{self.resource_id}"
+        endpoint = self.relay_url or f"{self.base_url}/{self.resource_id}"
         params = {
-            "api-key": self.api_key,
             "format": "json",
             "limit": self.page_limit,
             "offset": offset,
@@ -375,13 +376,28 @@ class AgmarknetClient:
             "filters[district]": district,
             "filters[commodity]": commodity,
         }
+        headers = None
+        if self.relay_url:
+            headers = {"Authorization": f"Bearer {self.relay_token}"}
+        else:
+            params["api-key"] = self.api_key
 
         last_error: Optional[Exception] = None
         attempts = max(1, self.max_retries + 1)
         for attempt in range(attempts):
             try:
-                response = client.get(endpoint, params=params, timeout=self.timeout_seconds)
+                if headers is None:
+                    response = client.get(endpoint, params=params, timeout=self.timeout_seconds)
+                else:
+                    response = client.get(
+                        endpoint, params=params, headers=headers, timeout=self.timeout_seconds,
+                        follow_redirects=False,
+                    )
                 if response.status_code in (400, 401, 403, 404):
+                    if self.relay_url:
+                        raise AgmarknetFetchError(
+                            f"AGMARKNET relay request rejected (HTTP {response.status_code})"
+                        )
                     detail = redact_secrets(response.text[:300], self.api_key)
                     raise AgmarknetFetchError(
                         f"AGMARKNET request rejected (HTTP {response.status_code}): {detail}"
@@ -419,7 +435,18 @@ class AgmarknetClient:
         max_pages: int = 20,
     ) -> FetchBatchResult:
         """Fetch all paginated spot records for one commodity/district."""
-        if not self.api_key:
+        if self.relay_url:
+            try:
+                relay = httpx.URL(self.relay_url)
+            except httpx.InvalidURL:
+                raise AgmarknetConfigError("AGMARKNET_RELAY_URL must be a valid HTTPS endpoint.") from None
+            if relay.scheme != "https" or not relay.host or relay.userinfo or relay.query or relay.fragment:
+                raise AgmarknetConfigError("AGMARKNET_RELAY_URL must be a valid HTTPS endpoint.")
+            if not self.relay_token:
+                raise AgmarknetConfigError("AGMARKNET_RELAY_TOKEN is required when the relay is enabled.")
+        elif self.relay_token:
+            raise AgmarknetConfigError("AGMARKNET_RELAY_URL is required when a relay token is configured.")
+        elif not self.api_key:
             raise AgmarknetConfigError(
                 "DATA_GOV_API_KEY is not configured in backend environment."
             )

@@ -25,7 +25,7 @@ interface AnalysisFormPageProps {
   onAnalysisComplete: (result: AnalysisResult) => void;
 }
 
-const RADIUS_OPTIONS = [50, 100, 120, 150, 200];
+const RADIUS_OPTIONS = [50, 100, 120, 150, 200, 300];
 
 export const AnalysisFormPage: React.FC<AnalysisFormPageProps> = ({
   onAnalysisComplete,

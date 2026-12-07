@@ -32,7 +32,7 @@ export const GeographySelector: React.FC<GeographySelectorProps> = ({
   const selectedDistrict = districts.find((d) => d.districtId === selectedDistrictId);
   const isUnmappedState =
     Boolean(selectedState) &&
-    (selectedState?.coverageStatus === 'NO_AGMARKNET_COVERAGE' ||
+    (selectedState?.coverageStatus === 'NOT_MAPPED_IN_CATALOG' ||
       (selectedState?.mandiCount === 0 && !loadingDistricts));
 
   return (
@@ -54,7 +54,7 @@ export const GeographySelector: React.FC<GeographySelectorProps> = ({
             </option>
             {states.map((s) => {
               const suffix =
-                s.coverageStatus === 'NO_AGMARKNET_COVERAGE'
+                s.coverageStatus === 'NOT_MAPPED_IN_CATALOG'
                   ? ` — ${t('geography.noMandiCoverageSelect')}`
                   : typeof s.mandiCount === 'number' && s.mandiCount > 0
                   ? ` (${t('geography.verifiedMandisShort', { count: s.mandiCount })})`
@@ -113,7 +113,7 @@ export const GeographySelector: React.FC<GeographySelectorProps> = ({
 
       {isUnmappedState && selectedState && (
         <div
-          id="no-agmarknet-coverage-banner"
+          id="catalog-unmapped-coverage-banner"
           className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200"
         >
           <span className="font-bold">{t('geography.noMandiCoverageTitle')}: </span>

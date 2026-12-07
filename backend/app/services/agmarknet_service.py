@@ -254,6 +254,7 @@ def _build_verified_market_mappings() -> Dict[Tuple[str, str, str], VerifiedMark
         # Rajasthan
         ("rajasthan", "kota", "kota", "mandi_kota_bhamashah", "rj-kota", "Kota"),
         ("rajasthan", "kota", "kota(fv)", "mandi_kota_bhamashah", "rj-kota", "Kota"),
+        ("rajasthan", "kota", "kota(grain)", "mandi_kota_bhamashah", "rj-kota", "Kota"),
         ("rajasthan", "kota", "ramganjmandi", "mandi_ramganjmandi", "rj-ramganjmandi", "Ramganjmandi"),
         ("rajasthan", "kota", "ramganj mandi", "mandi_ramganjmandi", "rj-ramganjmandi", "Ramganjmandi"),
         ("rajasthan", "bundi", "bundi", "mandi_bundi", "rj-bundi", "Bundi"),
@@ -362,6 +363,55 @@ def resolve_provider_market(
     )
 
 
+# Per-commodity wholesale quintal lower sanity bounds used ONLY when upstream AGMARKNET
+# payloads omit an explicit unit field (never applying raw vegetable bounds blindly to
+# grains, oilseeds, or cotton).
+COMMODITY_MIN_QUINTAL_MODAL: Dict[str, float] = {
+    "onion": 100.0,
+    "tomato": 100.0,
+    "potato": 100.0,
+    "wheat": 500.0,
+    "soybean": 1000.0,
+    "mustard": 1000.0,
+    "cotton": 1000.0,
+}
+
+UNIT_PROVENANCE_EXPLICIT = "UPSTREAM_EXPLICIT"
+UNIT_PROVENANCE_OMITTED_CONVENTION = "UPSTREAM_OMITTED_CONVENTION"
+
+
+def inspect_quintal_unit(
+    record: Dict[str, Any],
+    commodity_id: str,
+    min_price: float,
+    modal_price: float,
+    max_price: float,
+) -> Tuple[Optional[str], Optional[str], str]:
+    """
+    Validate and establish `INR/quintal` unit and track whether upstream explicitly supplied
+    unit metadata (`UPSTREAM_EXPLICIT`) or omitted it (`UPSTREAM_OMITTED_CONVENTION`).
+    """
+    explicit_unit = normalize_whitespace(record.get("unit") or record.get("price_unit")).lower()
+    if explicit_unit:
+        if explicit_unit in _EXPLICIT_QUINTAL_UNITS:
+            return ESTABLISHED_UNIT_QUINTAL, None, UNIT_PROVENANCE_EXPLICIT
+        return None, f"unsupported_unit:{explicit_unit}", "UNESTABLISHED"
+
+    if commodity_id not in SUPPORTED_COMMODITIES or commodity_id not in COMMODITY_MIN_QUINTAL_MODAL:
+        return None, f"unit_not_established_for_commodity:{commodity_id}", "UNESTABLISHED"
+
+    min_expected_modal = COMMODITY_MIN_QUINTAL_MODAL[commodity_id]
+    if (
+        modal_price < min_expected_modal
+        or min_price <= 0.0
+        or max_price < modal_price
+        or modal_price < min_price
+    ):
+        return None, "unit_not_established_or_price_anomaly", "UNESTABLISHED"
+
+    return ESTABLISHED_UNIT_QUINTAL, None, UNIT_PROVENANCE_OMITTED_CONVENTION
+
+
 def establish_quintal_unit(
     record: Dict[str, Any],
     commodity_id: str,
@@ -369,25 +419,15 @@ def establish_quintal_unit(
     modal_price: float,
     max_price: float,
 ) -> Tuple[Optional[str], Optional[str]]:
-    """
-    Validate and establish `INR/quintal` unit according to documented AGMARKNET convention.
-    Excludes explicit non-quintal quotes and omitted-unit scale outliers (`modal_price < 100`).
-    """
-    explicit_unit = normalize_whitespace(record.get("unit") or record.get("price_unit")).lower()
-    if explicit_unit:
-        if explicit_unit in _EXPLICIT_QUINTAL_UNITS:
-            return ESTABLISHED_UNIT_QUINTAL, None
-        return None, f"unsupported_unit:{explicit_unit}"
-
-    if commodity_id not in SUPPORTED_COMMODITIES:
-        return None, f"unit_not_established_for_commodity:{commodity_id}"
-
-    # AGMARKNET 9ef84268 omits unit on wholesale quintal quotes, whereas retail/bundle rows
-    # (e.g. Rs 15-20) indicate non-quintal pricing that cannot safely be labeled INR/quintal.
-    if modal_price < 100.0 or min_price <= 0.0 or max_price < modal_price or modal_price < min_price:
-        return None, "unit_not_established_or_price_anomaly"
-
-    return ESTABLISHED_UNIT_QUINTAL, None
+    """Backward-compatible wrapper returning `(unit, error_reason)`."""
+    unit, err, _ = inspect_quintal_unit(
+        record=record,
+        commodity_id=commodity_id,
+        min_price=min_price,
+        modal_price=modal_price,
+        max_price=max_price,
+    )
+    return unit, err
 
 
 def _parse_positive_float(val: Any) -> Optional[float]:
@@ -607,6 +647,7 @@ class ValidatedQuote:
     variety: str
     grade: str
     unit: str
+    unit_provenance: str
     source: str
     fetched_at: datetime
 
@@ -669,7 +710,7 @@ class AgmarknetRefreshService:
                 _skip("invalid_price_values")
                 continue
 
-            unit, unit_err = establish_quintal_unit(
+            unit, unit_err, unit_provenance = inspect_quintal_unit(
                 record=record,
                 commodity_id=commodity_id,
                 min_price=min_p,
@@ -695,6 +736,7 @@ class AgmarknetRefreshService:
                 variety=variety,
                 grade=grade,
                 unit=unit,
+                unit_provenance=unit_provenance,
                 source=AGMARKNET_SOURCE_LABEL,
                 fetched_at=fetched_at,
             )
@@ -847,6 +889,7 @@ class AgmarknetRefreshService:
                     existing.provider_market_id = q.provider_market_id
                     existing.variety = q.variety
                     existing.grade = q.grade
+                    existing.unit_provenance = q.unit_provenance
                     existing.source_classification = "REAL"
                     existing.fetched_at = q.fetched_at
                 else:
@@ -864,6 +907,7 @@ class AgmarknetRefreshService:
                             variety=q.variety,
                             grade=q.grade,
                             unit=q.unit,
+                            unit_provenance=q.unit_provenance,
                             source=q.source,
                             fetched_at=q.fetched_at,
                         )

@@ -430,6 +430,20 @@ class DecisionEngine:
         based_on_dated_cache = any(
             o.freshness == LiveQuoteFreshness.DATED_LAST_KNOWN for o in ranked_options
         )
+        group_quotes_explicit_units = all(
+            (q.unit_basis == "UPSTREAM_EXPLICIT")
+            for q in primary_group.quotes
+            if q.modal_price is not None
+        )
+        decision_unit_basis = (
+            "UPSTREAM_EXPLICIT"
+            if group_quotes_explicit_units
+            else "UPSTREAM_OMITTED_CONVENTION"
+        )
+        has_tie_for_best = (
+            len(ranked_options) >= 2
+            and abs(ranked_options[0].estimated_net_proceeds - ranked_options[1].estimated_net_proceeds) < 0.01
+        )
 
         # Live weather caution assessment (no fabricated alerts)
         best_weather = best_option.weather_impact or origin_weather
@@ -476,6 +490,14 @@ class DecisionEngine:
         if best_option.estimated_net_proceeds <= 0:
             limitations.append(
                 "Estimated transport and handling costs exceed gross spot sale value at these quotes; review transport assumptions or local sale."
+            )
+        if decision_unit_basis != "UPSTREAM_EXPLICIT":
+            limitations.append(
+                "Upstream AGMARKNET feed omitted the unit field; INR/quintal convention is applied using per-commodity wholesale sanity bounds rather than explicit upstream units."
+            )
+        if has_tie_for_best:
+            limitations.append(
+                "Tie-break: multiple markets yield identical estimated net proceeds; shorter straight-line distance broke the tie."
             )
 
         best_mandi_schema = mandi_schemas.get(best_option.mandi_id)
@@ -529,6 +551,7 @@ class DecisionEngine:
             variety=primary_group.variety,
             grade=primary_group.grade,
             unit=primary_group.unit,
+            unit_basis=decision_unit_basis,
             reported_date_window=primary_group.reported_date_window,
             quantity_quintals=quantity_quintals,
             best_market=best_option,

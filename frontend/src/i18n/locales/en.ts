@@ -60,11 +60,11 @@ export const en: TranslationDictionary = {
     selectStateFirst: '-- Select State First --',
     coordinateSearchNote: 'Search is coordinate-based and can cross state borders across verified AGMARKNET mandis.',
     verifiedMandisShort: '{count} verified mandis',
-    noMandiCoverageSelect: 'No AGMARKNET coverage yet',
-    noDistrictsMappedPrompt: '-- No mapped AGMARKNET districts --',
+    noMandiCoverageSelect: 'Not yet mapped in app catalog',
+    noDistrictsMappedPrompt: '-- No catalog-mapped districts yet --',
     districtCoverageSummary: '{mandiCount} verified APMC mandis mapped ({quoteCount} cached live/dated quotes in district).',
-    noMandiCoverageTitle: 'Coverage Boundary',
-    noMandiCoverageNotice: 'No verified AGMARKNET mandi mappings exist for {state} yet. FasalDisha does not invent unverified markets.',
+    noMandiCoverageTitle: 'App Catalog Boundary',
+    noMandiCoverageNotice: '{state} is not yet mapped in FasalDisha’s verified mandi catalog. Upstream AGMARKNET may still report markets here, but verified APMC coordinates and market-name mappings have not been added yet.',
   },
 
   location: {
@@ -412,6 +412,8 @@ export const en: TranslationDictionary = {
     rupeesPerQuintal: '₹/quintal',
     noPriceDash: '—',
     ageDaysSuffix: '{days}d old',
+    unitOmittedNote:
+      'Unit basis notice: Upstream AGMARKNET payloads omit row-level unit tags; ₹/quintal convention is applied under per-commodity wholesale price bounds.',
   },
 
   liveDecision: {
@@ -442,5 +444,7 @@ export const en: TranslationDictionary = {
     noneAssumedTag: 'None assumed unless entered',
     timingUnavailableValue: 'Unavailable — 7-day ML timing forecasts are withheld without validated multi-day history.',
     weatherCautionPrefix: 'Live Weather Caution:',
+    unitOmittedNote:
+      'Unit Disclosure: Upstream AGMARKNET omitted explicit row units; ₹/quintal convention is used under per-commodity wholesale sanity bounds rather than independent row-level metadata.',
   },
 };

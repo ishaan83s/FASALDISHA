@@ -23,7 +23,11 @@ const formatInr = (value?: number | null): string => {
   if (value === null || value === undefined || Number.isNaN(value)) {
     return '—';
   }
-  return `₹${Math.round(value).toLocaleString('en-IN')}`;
+  const rounded = Math.round(value);
+  if (rounded < 0) {
+    return `−₹${Math.abs(rounded).toLocaleString('en-IN')}`;
+  }
+  return `₹${rounded.toLocaleString('en-IN')}`;
 };
 
 export const LiveMarketDecisionCard: React.FC<LiveMarketDecisionCardProps> = ({
@@ -100,8 +104,63 @@ export const LiveMarketDecisionCard: React.FC<LiveMarketDecisionCardProps> = ({
         </div>
       )}
 
-      {/* Net Proceeds Comparison Table */}
-      <div className="overflow-x-auto border border-earth-200 dark:border-slate-800 rounded-2xl">
+      {/* Mobile Stacked Market Comparison Cards */}
+      <div className="sm:hidden space-y-2.5">
+        {rankedOptions.map((opt) => (
+          <div
+            key={`mobile-${opt.mandiId}`}
+            className={`rounded-2xl border p-3.5 space-y-2 text-xs ${
+              opt.isBestSupported
+                ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-300 dark:border-emerald-800'
+                : 'bg-white dark:bg-[#151c24] border-earth-200 dark:border-slate-800'
+            }`}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="space-y-0.5">
+                <div className="font-bold text-slate-900 dark:text-white">
+                  #{opt.rank} {opt.mandiName}
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {translateDistrict(opt.districtId)}, {translateState(opt.stateId)} •{' '}
+                  {t('liveDecision.straightLineSuffix', { distance: opt.distanceKm })} •{' '}
+                  {opt.reportedDate}
+                </div>
+              </div>
+              <div
+                className={`text-right font-black text-sm ${
+                  opt.estimatedNetProceeds <= 0
+                    ? 'text-rose-700 dark:text-rose-400'
+                    : 'text-emerald-700 dark:text-emerald-300'
+                }`}
+              >
+                {formatInr(opt.estimatedNetProceeds)}
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5 text-[11px] text-slate-600 dark:text-slate-300 pt-1 border-t border-slate-200/70 dark:border-slate-800">
+              <div>
+                {t('liveDecision.modalPriceColumn')}: <strong>{formatInr(opt.modalPrice)}</strong>{' '}
+                {opt.unit === 'INR/quintal' ? t('livePrices.rupeesPerQuintal') : opt.unit}
+              </div>
+              <div className="text-right">
+                {t('liveDecision.grossColumn')}: <strong>{formatInr(opt.estimatedGrossValue)}</strong>
+              </div>
+              <div>
+                {t('liveDecision.transportColumn')}:{' '}
+                <span className="text-rose-700 dark:text-rose-300">
+                  −{formatInr(opt.estimatedTransportCost)}
+                </span>
+              </div>
+              <div className="text-right">
+                {t('liveDecision.otherCostColumn')}:{' '}
+                {opt.explicitOtherCost > 0 ? `−${formatInr(opt.explicitOtherCost)}` : '₹0'}
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Desktop Net Proceeds Comparison Table */}
+      <div className="hidden sm:block overflow-x-auto border border-earth-200 dark:border-slate-800 rounded-2xl">
         <table className="min-w-full divide-y divide-earth-200 dark:divide-slate-800 text-xs">
           <thead className="bg-earth-50/70 dark:bg-slate-900/60 text-slate-600 dark:text-slate-300">
             <tr>
@@ -183,7 +242,13 @@ export const LiveMarketDecisionCard: React.FC<LiveMarketDecisionCardProps> = ({
                 <td className="px-3.5 py-3 align-top text-right text-slate-600 dark:text-slate-400">
                   {opt.explicitOtherCost > 0 ? `−${formatInr(opt.explicitOtherCost)}` : '₹0'}
                 </td>
-                <td className="px-3.5 py-3 align-top text-right font-black text-emerald-700 dark:text-emerald-300 text-sm">
+                <td
+                  className={`px-3.5 py-3 align-top text-right font-black text-sm ${
+                    opt.estimatedNetProceeds <= 0
+                      ? 'text-rose-700 dark:text-rose-400'
+                      : 'text-emerald-700 dark:text-emerald-300'
+                  }`}
+                >
                   {formatInr(opt.estimatedNetProceeds)}
                 </td>
                 <td className="px-3.5 py-3 align-top text-right font-bold">
@@ -236,6 +301,12 @@ export const LiveMarketDecisionCard: React.FC<LiveMarketDecisionCardProps> = ({
           </div>
         </div>
 
+        {(!decision.unitBasis || decision.unitBasis !== 'UPSTREAM_EXPLICIT') && (
+          <p className="text-[11px] font-medium text-amber-800 dark:text-amber-300">
+            {t('liveDecision.unitOmittedNote')}
+          </p>
+        )}
+
         <div className="flex items-start gap-2 pt-1.5 border-t border-slate-200/80 dark:border-slate-800 text-[11px] text-amber-900 dark:text-amber-300">
           <ShieldAlert className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
           <div>
@@ -245,6 +316,14 @@ export const LiveMarketDecisionCard: React.FC<LiveMarketDecisionCardProps> = ({
               : t('liveDecision.timingUnavailableValue')}
           </div>
         </div>
+
+        {decision.assumptionsAndLimitations.length > 0 && (
+          <ul className="list-disc pl-4 space-y-1 pt-1.5 border-t border-slate-200/80 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-300">
+            {decision.assumptionsAndLimitations.map((item, idx) => (
+              <li key={`lim-${idx}`}>{item}</li>
+            ))}
+          </ul>
+        )}
       </div>
     </section>
   );

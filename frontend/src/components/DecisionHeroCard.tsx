@@ -47,7 +47,13 @@ interface DecisionHeroCardProps {
   liveMarketDecision?: LiveMarketDecision | null;
 }
 
-const formatInr = (val: number): string => `₹${Math.round(val).toLocaleString('en-IN')}`;
+const formatInr = (val: number): string => {
+  const rounded = Math.round(val);
+  if (rounded < 0) {
+    return `−₹${Math.abs(rounded).toLocaleString('en-IN')}`;
+  }
+  return `₹${rounded.toLocaleString('en-IN')}`;
+};
 
 export const DecisionHeroCard: React.FC<DecisionHeroCardProps> = ({
   decision,

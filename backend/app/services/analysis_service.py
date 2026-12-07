@@ -52,8 +52,8 @@ class AnalysisService:
                 raise HTTPException(
                     status_code=422,
                     detail=(
-                        f"NO_AGMARKNET_COVERAGE: State '{state_entry.state_name}' has no verified AGMARKNET "
-                        f"mandi mappings in FasalDisha yet ({state_entry.coverage_note})."
+                        f"NOT_MAPPED_IN_CATALOG: State '{state_entry.state_name}' is not yet mapped "
+                        f"in FasalDisha's verified mandi catalog ({state_entry.coverage_note})"
                     ),
                 )
             raise HTTPException(

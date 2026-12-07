@@ -879,8 +879,9 @@ try {
   );
   assert(hiLiveWeatherHtml.includes('साफ़ आसमान'), 'Hindi translated weather condition missing');
 
-  // 11. Nationwide GeographySelector coverage boundary (verified expanded states vs NO_AGMARKNET_COVERAGE)
+  // 11. Nationwide GeographySelector coverage boundary (verified expanded states vs NOT_MAPPED_IN_CATALOG)
   const { GeographySelector } = await server.ssrLoadModule('/src/components/GeographySelector.tsx');
+  const { LiveMarketDecisionCard } = await server.ssrLoadModule('/src/components/LiveMarketDecisionCard.tsx');
   const sampleStates = [
     {
       stateId: 'maharashtra',
@@ -910,7 +911,7 @@ try {
       districtCount: 0,
       mandiCount: 0,
       liveQuoteCount: 0,
-      coverageStatus: 'NO_AGMARKNET_COVERAGE',
+      coverageStatus: 'NOT_MAPPED_IN_CATALOG',
     },
   ];
   const mpSelectorHtml = renderPage(GeographySelector, {
@@ -935,7 +936,7 @@ try {
     onSelectDistrict: () => {},
   });
   assert(mpSelectorHtml.includes('Madhya Pradesh (4 verified mandis)'), 'Verified state mandi count label missing');
-  assert(mpSelectorHtml.includes('No AGMARKNET coverage yet'), 'Unmapped state label missing');
+  assert(mpSelectorHtml.includes('Not yet mapped in app catalog'), 'Catalog unmapped label missing');
 
   const keralaUnmappedHtml = renderToStaticMarkup(
     React.createElement(
@@ -954,13 +955,40 @@ try {
     )
   );
   assert(
-    keralaUnmappedHtml.includes('no-agmarknet-coverage-banner') &&
-      keralaUnmappedHtml.includes('सत्यापित AGMARKNET मंडी मैपिंग उपलब्ध नहीं'),
-    'Hindi NO_AGMARKNET_COVERAGE banner missing'
+    keralaUnmappedHtml.includes('catalog-unmapped-coverage-banner') &&
+      keralaUnmappedHtml.includes('कैटलॉग में मैप नहीं'),
+    'Hindi NOT_MAPPED_IN_CATALOG banner missing'
+  );
+
+  // 12. Mobile layout, omitted-unit disclosure, negative INR formatting, and limitations rendering
+  const negativeDecision = {
+    ...payloads.liveResult.liveMarketDecision,
+    unitBasis: 'UPSTREAM_OMITTED_CONVENTION',
+    bestMarket: {
+      ...payloads.liveResult.liveMarketDecision.bestMarket,
+      estimatedNetProceeds: -2500,
+    },
+    rankedOptions: payloads.liveResult.liveMarketDecision.rankedOptions.map((o, idx) =>
+      idx === 0 ? { ...o, estimatedNetProceeds: -2500 } : o
+    ),
+    assumptionsAndLimitations: [
+      'Estimated transport and handling costs exceed gross spot sale value at these quotes.',
+    ],
+  };
+  const decisionCardHtml = renderPage(LiveMarketDecisionCard, { decision: negativeDecision });
+  assert(decisionCardHtml.includes('sm:hidden'), 'Mobile stacked cards container missing');
+  assert(decisionCardHtml.includes('−₹2,500'), 'Proper negative INR sign missing');
+  assert(
+    decisionCardHtml.includes('Estimated transport and handling costs exceed gross spot sale value'),
+    'Rendered assumptionsAndLimitations bullet missing'
+  );
+  assert(
+    decisionCardHtml.includes('Unit Disclosure: Upstream AGMARKNET omitted explicit row units'),
+    'Omitted-unit disclosure missing in LiveMarketDecisionCard'
   );
 
   console.log(
-    'FRONTEND DASHBOARD & FORM TESTS PASSED (Empty Cache, One Stale, One Current, Two Comparable, Demo Mode, Live Weather, Unavailable Weather, Hindi, Nationwide Coverage).'
+    'FRONTEND DASHBOARD & FORM TESTS PASSED (Empty Cache, One Stale, One Current, Two Comparable, Demo Mode, Live Weather, Unavailable Weather, Hindi, Nationwide Coverage, Mobile/Unit Disclosures).'
   );
   }
 } finally {

@@ -20,7 +20,7 @@ class State(BaseSchema):
     district_count: int = 0
     mandi_count: int = 0
     live_quote_count: int = 0
-    coverage_status: str = "VERIFIED_MANDI_CATALOG"  # "VERIFIED_MANDI_CATALOG" | "NO_AGMARKNET_COVERAGE"
+    coverage_status: str = "VERIFIED_MANDI_CATALOG"  # "VERIFIED_MANDI_CATALOG" | "NOT_MAPPED_IN_CATALOG"
     coverage_note: Optional[str] = None
 
 

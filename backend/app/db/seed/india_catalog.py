@@ -2,9 +2,9 @@
 Data-driven India State, District, and Verified AGMARKNET Mandi Catalog.
 
 Design principles:
-1. Never invent reporting mandis or pretend every Indian city/state reports to AGMARKNET.
+1. Never invent reporting mandis or pretend every Indian city/state is mapped or reports to AGMARKNET.
 2. Separate states/districts with verified AGMARKNET market mappings & coordinates
-   (`VERIFIED_MANDI_CATALOG`) from states/UTs not yet mapped (`NO_AGMARKNET_COVERAGE`).
+   (`VERIFIED_MANDI_CATALOG`) from states/UTs not yet mapped in our catalog (`NOT_MAPPED_IN_CATALOG`).
 3. Preserve exact legacy/showcase IDs for Maharashtra, Gujarat, and Rajasthan.
 4. Keep newly mapped nationwide hubs strictly live-data-only (no seeded prices).
 """
@@ -13,7 +13,7 @@ from typing import Any, Dict, FrozenSet, List, Optional, Tuple
 
 
 COVERAGE_VERIFIED = "VERIFIED_MANDI_CATALOG"
-COVERAGE_UNMAPPED = "NO_AGMARKNET_COVERAGE"
+COVERAGE_UNMAPPED = "NOT_MAPPED_IN_CATALOG"
 
 
 @dataclass(frozen=True)
@@ -100,33 +100,34 @@ INDIA_STATES_CATALOG: List[StateCatalogEntry] = [
         verified_mandi_coverage=True,
         coverage_note="Verified Andhra Pradesh APMC catalog (Kurnool, Guntur).",
     ),
-    # Unmapped States & Union Territories — explicitly marked NO_AGMARKNET_COVERAGE (no fake districts/mandis)
-    StateCatalogEntry("andaman_and_nicobar_islands", "Andaman and Nicobar Islands", "Andaman and Nicobar", False, "No verified AGMARKNET mandi mappings in FasalDisha catalog yet."),
-    StateCatalogEntry("arunachal_pradesh", "Arunachal Pradesh", "Arunachal Pradesh", False, "No verified AGMARKNET mandi mappings in FasalDisha catalog yet."),
-    StateCatalogEntry("assam", "Assam", "Assam", False, "No verified AGMARKNET mandi mappings in FasalDisha catalog yet."),
-    StateCatalogEntry("bihar", "Bihar", "Bihar", False, "No verified AGMARKNET mandi mappings in FasalDisha catalog yet (APMC Act repealed; limited AGMARKNET reporting)."),
-    StateCatalogEntry("chandigarh", "Chandigarh", "Chandigarh", False, "No verified AGMARKNET mandi mappings in FasalDisha catalog yet."),
-    StateCatalogEntry("chhattisgarh", "Chhattisgarh", "Chattisgarh", False, "No verified AGMARKNET mandi mappings in FasalDisha catalog yet."),
-    StateCatalogEntry("dadra_nagar_haveli_daman_diu", "Dadra and Nagar Haveli and Daman and Diu", "Dadra and Nagar Haveli", False, "No verified AGMARKNET mandi mappings in FasalDisha catalog yet."),
-    StateCatalogEntry("delhi", "Delhi", "NCT of Delhi", False, "No verified AGMARKNET mandi mappings in FasalDisha catalog yet."),
-    StateCatalogEntry("goa", "Goa", "Goa", False, "No verified AGMARKNET mandi mappings in FasalDisha catalog yet."),
-    StateCatalogEntry("himachal_pradesh", "Himachal Pradesh", "Himachal Pradesh", False, "No verified AGMARKNET mandi mappings in FasalDisha catalog yet."),
-    StateCatalogEntry("jammu_and_kashmir", "Jammu and Kashmir", "Jammu and Kashmir", False, "No verified AGMARKNET mandi mappings in FasalDisha catalog yet."),
-    StateCatalogEntry("jharkhand", "Jharkhand", "Jharkhand", False, "No verified AGMARKNET mandi mappings in FasalDisha catalog yet."),
-    StateCatalogEntry("kerala", "Kerala", "Kerala", False, "No verified AGMARKNET mandi mappings in FasalDisha catalog yet."),
-    StateCatalogEntry("ladakh", "Ladakh", "Ladakh", False, "No verified AGMARKNET mandi mappings in FasalDisha catalog yet."),
-    StateCatalogEntry("lakshadweep", "Lakshadweep", "Lakshadweep", False, "No verified AGMARKNET mandi mappings in FasalDisha catalog yet."),
-    StateCatalogEntry("manipur", "Manipur", "Manipur", False, "No verified AGMARKNET mandi mappings in FasalDisha catalog yet."),
-    StateCatalogEntry("meghalaya", "Meghalaya", "Meghalaya", False, "No verified AGMARKNET mandi mappings in FasalDisha catalog yet."),
-    StateCatalogEntry("mizoram", "Mizoram", "Mizoram", False, "No verified AGMARKNET mandi mappings in FasalDisha catalog yet."),
-    StateCatalogEntry("nagaland", "Nagaland", "Nagaland", False, "No verified AGMARKNET mandi mappings in FasalDisha catalog yet."),
-    StateCatalogEntry("odisha", "Odisha", "Odisha", False, "No verified AGMARKNET mandi mappings in FasalDisha catalog yet."),
-    StateCatalogEntry("puducherry", "Puducherry", "Pondicherry", False, "No verified AGMARKNET mandi mappings in FasalDisha catalog yet."),
-    StateCatalogEntry("sikkim", "Sikkim", "Sikkim", False, "No verified AGMARKNET mandi mappings in FasalDisha catalog yet."),
-    StateCatalogEntry("tamil_nadu", "Tamil Nadu", "Tamil Nadu", False, "No verified AGMARKNET mandi mappings in FasalDisha catalog yet."),
-    StateCatalogEntry("tripura", "Tripura", "Tripura", False, "No verified AGMARKNET mandi mappings in FasalDisha catalog yet."),
-    StateCatalogEntry("uttarakhand", "Uttarakhand", "Uttrakhand", False, "No verified AGMARKNET mandi mappings in FasalDisha catalog yet."),
-    StateCatalogEntry("west_bengal", "West Bengal", "West Bengal", False, "No verified AGMARKNET mandi mappings in FasalDisha catalog yet."),
+    # Unmapped States & Union Territories — explicitly marked NOT_MAPPED_IN_CATALOG
+    # (upstream AGMARKNET may still report here, but FasalDisha has not added verified mandi mappings/coordinates yet)
+    StateCatalogEntry("andaman_and_nicobar_islands", "Andaman and Nicobar Islands", "Andaman and Nicobar", False, "Not yet mapped in FasalDisha catalog; verified mandi names and coordinates have not been added."),
+    StateCatalogEntry("arunachal_pradesh", "Arunachal Pradesh", "Arunachal Pradesh", False, "Not yet mapped in FasalDisha catalog; verified mandi names and coordinates have not been added."),
+    StateCatalogEntry("assam", "Assam", "Assam", False, "Not yet mapped in FasalDisha catalog; verified mandi names and coordinates have not been added."),
+    StateCatalogEntry("bihar", "Bihar", "Bihar", False, "Not yet mapped in FasalDisha catalog (upstream AGMARKNET reporting in Bihar is also sparse since APMC repeal)."),
+    StateCatalogEntry("chandigarh", "Chandigarh", "Chandigarh", False, "Not yet mapped in FasalDisha catalog; verified mandi names and coordinates have not been added."),
+    StateCatalogEntry("chhattisgarh", "Chhattisgarh", "Chattisgarh", False, "Not yet mapped in FasalDisha catalog; verified mandi names and coordinates have not been added."),
+    StateCatalogEntry("dadra_nagar_haveli_daman_diu", "Dadra and Nagar Haveli and Daman and Diu", "Dadra and Nagar Haveli", False, "Not yet mapped in FasalDisha catalog; verified mandi names and coordinates have not been added."),
+    StateCatalogEntry("delhi", "Delhi", "NCT of Delhi", False, "Not yet mapped in FasalDisha catalog; verified mandi names and coordinates have not been added."),
+    StateCatalogEntry("goa", "Goa", "Goa", False, "Not yet mapped in FasalDisha catalog; verified mandi names and coordinates have not been added."),
+    StateCatalogEntry("himachal_pradesh", "Himachal Pradesh", "Himachal Pradesh", False, "Not yet mapped in FasalDisha catalog; verified mandi names and coordinates have not been added."),
+    StateCatalogEntry("jammu_and_kashmir", "Jammu and Kashmir", "Jammu and Kashmir", False, "Not yet mapped in FasalDisha catalog; verified mandi names and coordinates have not been added."),
+    StateCatalogEntry("jharkhand", "Jharkhand", "Jharkhand", False, "Not yet mapped in FasalDisha catalog; verified mandi names and coordinates have not been added."),
+    StateCatalogEntry("kerala", "Kerala", "Kerala", False, "Not yet mapped in FasalDisha catalog; verified mandi names and coordinates have not been added."),
+    StateCatalogEntry("ladakh", "Ladakh", "Ladakh", False, "Not yet mapped in FasalDisha catalog; verified mandi names and coordinates have not been added."),
+    StateCatalogEntry("lakshadweep", "Lakshadweep", "Lakshadweep", False, "Not yet mapped in FasalDisha catalog; verified mandi names and coordinates have not been added."),
+    StateCatalogEntry("manipur", "Manipur", "Manipur", False, "Not yet mapped in FasalDisha catalog; verified mandi names and coordinates have not been added."),
+    StateCatalogEntry("meghalaya", "Meghalaya", "Meghalaya", False, "Not yet mapped in FasalDisha catalog; verified mandi names and coordinates have not been added."),
+    StateCatalogEntry("mizoram", "Mizoram", "Mizoram", False, "Not yet mapped in FasalDisha catalog; verified mandi names and coordinates have not been added."),
+    StateCatalogEntry("nagaland", "Nagaland", "Nagaland", False, "Not yet mapped in FasalDisha catalog; verified mandi names and coordinates have not been added."),
+    StateCatalogEntry("odisha", "Odisha", "Odisha", False, "Not yet mapped in FasalDisha catalog; verified mandi names and coordinates have not been added."),
+    StateCatalogEntry("puducherry", "Puducherry", "Pondicherry", False, "Not yet mapped in FasalDisha catalog; verified mandi names and coordinates have not been added."),
+    StateCatalogEntry("sikkim", "Sikkim", "Sikkim", False, "Not yet mapped in FasalDisha catalog; verified mandi names and coordinates have not been added."),
+    StateCatalogEntry("tamil_nadu", "Tamil Nadu", "Tamil Nadu", False, "Not yet mapped in FasalDisha catalog; verified mandi names and coordinates have not been added."),
+    StateCatalogEntry("tripura", "Tripura", "Tripura", False, "Not yet mapped in FasalDisha catalog; verified mandi names and coordinates have not been added."),
+    StateCatalogEntry("uttarakhand", "Uttarakhand", "Uttrakhand", False, "Not yet mapped in FasalDisha catalog; verified mandi names and coordinates have not been added."),
+    StateCatalogEntry("west_bengal", "West Bengal", "West Bengal", False, "Not yet mapped in FasalDisha catalog; verified mandi names and coordinates have not been added."),
 ]
 
 STATE_CATALOG_BY_ID: Dict[str, StateCatalogEntry] = {

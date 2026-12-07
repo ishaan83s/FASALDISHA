@@ -1,66 +1,58 @@
-# FasalDisha Showcase Runbook (9:30 AM IST Presentation)
+# FasalDisha Showcase Runbook (Before 7:30 AM / 9:30 AM IST Presentation)
 
-> **Scope & Honesty Standard:** This runbook reflects only verified behavior on branch `feature/decision-engine-continuation`. Live authenticated AGMARKNET refresh credentials (`AGMARKNET_RELAY_URL`, `AGMARKNET_RELAY_TOKEN`, `DATA_GOV_API_KEY`) are not present in this local workspace, so multi-state Gujarat and Rajasthan end-to-end decision flows are verified against realistic fixture suites while Maharashtra Pune Onion/Tomato prices were also verified live against production AGMARKNET on Dec 7–8 IST.
+> **Scope & Verification Boundary:**  
+> - **LIVE Production (`c77071c`):** Intentionally kept untouched by owner for display stability. Do **not** present local continuation features as deployed to production until promoted separately.  
+> - **Local Continuation Branch (`feature/decision-engine-continuation`):**  
+>   - **LIVE-VERIFIED:** Dec 7 Pune Onion & Tomato quote ingestion (`6e1ce52` prior audit) + live local Open-Meteo weather fetches.  
+>   - **FIXTURE-TESTED:** Three-state (`Maharashtra`, `Gujarat`, `Rajasthan`) and expanded-state Best-Supported-Market-Now decision math, negative proceeds, tie-breaks, omitted-unit disclosures, dated-cache fallbacks, and EN/HI mobile UI.  
+>   - **BLOCKED FOR LIVE AGMARKNET OUTSIDE PUNE:** Standalone production Mumbai relay (`6e1ce52`) stays Pune-only until an isolated **Vercel `bom1` Preview** of `relay/api/agmarknet-relay.js` is authorized/deployed and run against `backend/scripts/verify_three_state_live.py --prompt-token`.
 
 ---
 
-## 1. What Is Supported vs. Explicitly Gated
+## 1. Supported vs. Explicitly Gated Capabilities
 
 | Capability | Normal Mode (`demoMode=false`, Default) | Explicit Demo Mode (`demoMode=true`) |
 |---|---|---|
-| **Best Supported Market Now** | **Active** whenever `>= 2` comparable `REAL`/`CACHED_REAL` quotes match crop, variety, grade, `INR/quintal`, and date window. Ranks by **Estimated Net Proceeds** (`gross - est. transport - entered handling charges`). | Legacy August 2026 seeded ranking (`SEEDED` prices + `SYNTHETIC` buyers) under explicit yellow Demo Banner. |
-| **Transport & Handling Inputs** | Editable `transportRatePerQuintalPerKm` (default `₹2.5/q/km`) + optional `otherCostPerQuintal` (default `₹0/q`). Distances clearly labeled **straight-line Haversine** (not Google Maps road distance). | Uses `transportRatePerQuintalPerKm` against seeded baselines. |
-| **Live Weather** | **Active** via `GET /weather/live` & Open-Meteo (`REAL`/`CACHED_REAL`), or explicit `UNAVAILABLE` with neutral UI if offline. Severe live weather triggers perishability transit caution. | Uses deterministic August 2026 Pune heavy-rain fixture for risk-override proof. |
-| **Regional Animated Hero** | **Active** across Maharashtra, Gujarat, Rajasthan, and Default India scenes with night/weather sync, `prefers-reduced-motion`, and Pause/Play control. | Same visual scene with explicit Demo tags. |
-| **7-Day Price Forecast & Hold/Wait Advice** | **Withheld (`UNAVAILABLE`)** — real multi-day history is insufficient (`<15` days) and existing XGBoost artifacts were trained on synthetic 2025 sine waves. | Enabled for legacy demo inspection only. |
-| **Buyer Demand & Arbitrary Confidence** | **Withheld (`UNAVAILABLE`)** — `decisionConfidence = 0.0`; replaced with factual assumption & data-basis disclosures. | Synthetic demo buyer counts shown with `SYNTHETIC` badge. |
+| **Best Supported Market Now** | **Active** when `>= 2` comparable `REAL`/`CACHED_REAL` quotes match crop, variety, grade, `INR/quintal`, and date window. Ranks by **Estimated Net Proceeds** (`est. gross - est. straight-line transport - entered handling charges`). | Legacy August 2026 seeded ranking (`SEEDED` prices + `SYNTHETIC` buyers) under explicit yellow Demo Banner. |
+| **Omitted Upstream Unit Disclosure** | Explicitly discloses `"UPSTREAM_OMITTED_CONVENTION"` when upstream AGMARKNET omits unit tags and enforces per-commodity wholesale quintal bounds (`₹100` veg / `₹500` wheat / `₹1,000` cotton, soybean, mustard). | Demo baseline fixture. |
+| **Transport & Distance Labels** | Editable `transportRatePerQuintalPerKm` (default `₹2.5/q/km`) + optional `otherCostPerQuintal` (default `₹0/q`). Distances explicitly labeled **straight-line Haversine** (estimates only, not actual road routes/tolls). | Uses `transportRatePerQuintalPerKm` against seeded baselines. |
+| **Live Weather** | **Active** via `GET /weather/live` & Open-Meteo (`REAL`/`CACHED_REAL`), or explicit neutral `UNAVAILABLE` UI if offline. | Deterministic August 2026 Pune heavy-rain fixture for risk-override proof. |
+| **Catalog Boundary Clarity** | Separates `VERIFIED_MANDI_CATALOG` states from `NOT_MAPPED_IN_CATALOG` states (explicitly notes our app lacks verified mandi mappings without falsely claiming upstream AGMARKNET has no data). | Legacy demo scope. |
+| **7-Day Price Forecast & Buyer Confidence** | **Withheld (`UNAVAILABLE`)** — `decisionConfidence = 0.0`; ML model was trained on synthetic 2025 sine waves (`certified = false`) without validated real multi-day history (`15+` days is an implementation minimum, not proof of accuracy). | Enabled only for explicit legacy Demo inspection. |
 
 ---
 
 ## 2. Three-State Showcase Scenarios (Normal Mode — `demoMode=false`)
 
-### Scenario 1 — Maharashtra: Pune Onion *(Verified in Production + Fixture Suite)*
-- **Inputs:** State `Maharashtra`, District `Pune`, Coordinates `18.5204°N, 73.8567°E`, Commodity `Onion`, Quantity `20 q`, Radius `100 km`.
-- **What to show:**
-  1. Comparable `Local / Local` quotes across `APMC Pune (Gultekdi)` (`₹2,850/q`), `APMC Pimpri Sub-Market, Pune` (`₹3,800/q`), and `APMC Moshi Sub-Market, Pune` (`₹2,650/q` — Dec 7 live production observation) while `Onion Green` is excluded.
-  2. Best Supported Market selects **Pimpri** (`SELL_AT_RECOMMENDED_MANDI`) with transparent straight-line transport deduction (`₹2.5/q/km`) and withheld 7-day timing advice.
-  3. **Live Cost Sensitivity Proof:** Enter high transport rate (`₹120/q/km`) + handling (`₹50/q`) -> decision shifts to closer **APMC Pune (Gultekdi)** (`SELL_NOW`).
-
-### Scenario 2 — Gujarat: Ahmedabad Cotton *(Verified via Fixture Integration Suite)*
-- **Inputs:** State `Gujarat`, District `Ahmedabad`, Coordinates `23.0225°N, 72.5714°E`, Commodity `Cotton`, Quantity `30 q`, Radius `100 km`, Transport `₹3.0/q/km`, Other Charges `₹25/q`.
-- **What to show:**
-  1. Gujarat landscape (`data-region="gujarat"`) + live Open-Meteo telemetry.
-  2. Verified Gujarat APMCs (`Bavla`, `Dholka`, `Kadi`, `Unjha`) with `Shankar-6 / FAQ` compared cleanly while `Local` variety (`Kadi`) stays uncombined and `Cotton Seed` is excluded.
-  3. Recommends highest net-proceeds yard (**APMC Dholka**) after transport + handling charges.
-- **Note on Live Provider Availability:** Requires deploying updated `relay/api/agmarknet-relay.js` (expanded from Pune-only to Maharashtra/Gujarat/Rajasthan) and running `python -m scripts.refresh_mandi_prices --states gujarat --commodities cotton` with live credentials.
-
-### Scenario 3 — Rajasthan: Kota Wheat & Missing-Data Guard *(Verified via Fixture Integration Suite)*
-- **Inputs:** State `Rajasthan`, District `Kota`, Coordinates `25.1800°N, 75.8300°E`, Commodity `Wheat`, Quantity `50 q`, Radius `100 km`.
-- **What to show:**
-  1. Rajasthan landscape (`data-region="rajasthan"`) + cross-district comparison (`APMC Kota (Bhamashah)`, `APMC Bundi`, `APMC Baran`).
-  2. **Negative/Insufficient-Data Proof:** Switching to `Mustard` with only 1 valid market (plus a `< ₹100` unit anomaly excluded) displays the single quote honestly and marks the multi-market recommendation `UNAVAILABLE` without falling back to `2026-08-21` seeded prices.
+1. **Maharashtra — Pune Onion *(Old Live Prices on `c77071c`; New Decision Engine Fixture-Tested Locally)*:**
+   - Comparable `Local / Local` quotes across `APMC Pune (Gultekdi)`, `APMC Pimpri Sub-Market, Pune`, and `APMC Moshi Sub-Market, Pune` while excluding `Onion Green` (`unit_not_established_or_price_anomaly` / non-target crop).
+   - High user-entered transport (`₹120/q/km`) + handling (`₹50/q`) shifts best supported market back to closest comparable yard (**Gultekdi**).
+2. **Gujarat — Ahmedabad Cotton *(Fixture-Tested; Live Upstream Pending `bom1` Relay Preview)*:**
+   - State `Gujarat` (`data-region="gujarat"`), District `Ahmedabad`, Commodity `Cotton`, Radius `100 km`, Transport `₹3.0/q/km`, Other Charges `₹25/q`.
+   - Compares comparable `Shankar-6 / FAQ` cotton quotes across verified Gujarat APMCs (`Bavla`, `Dholka`) while isolating non-comparable `Local` quotes (`Kadi`) and excluding `Cotton Seed`.
+3. **Rajasthan — Kota Wheat & Missing-Data Guard *(Fixture-Tested; Live Upstream Pending `bom1` Relay Preview)*:**
+   - State `Rajasthan`, District `Kota` / `Bundi`, Commodity `Wheat`, Radius `100 km`.
+   - Switching to single-quote / uncomparable `Mustard` demonstrates refusal to fabricate multi-market advice or fall back to seeded August 2026 prices.
 
 ---
 
-## 3. Live Connectivity & Outage Fallback Procedure
+## 3. Isolated Local Preview & Connectivity Outage Procedure
 
-1. **Before Demo (If Live Relay Credentials Are Available in Local `.env`):**
+1. **Start Isolated Local Backend & Frontend (Never Uses Workspace `fasal_disha.db`):**
    ```bash
+   # Populate temp DB using hidden relay token (if owner runs preview relay)
    cd backend
-   PYTHONPATH=. .venv/bin/python -m scripts.refresh_mandi_prices --states maharashtra gujarat rajasthan --commodities onion tomato wheat mustard cotton soybean potato
+   PYTHONPATH=. .venv/bin/python3.14 scripts/verify_three_state_live.py \
+     --db /tmp/fasaldisha_three_state_live.db \
+     --relay-url "https://<preview-relay-host>/api/agmarknet-relay" \
+     --prompt-token
+
+   # Launch isolated API + UI preview
+   DATABASE_URL=sqlite:////tmp/fasaldisha_three_state_live.db PYTHONPATH=. .venv/bin/uvicorn app.main:app --port 8001
+   # In a second terminal:
+   cd frontend && VITE_API_URL=http://127.0.0.1:8001 npm run dev -- --port 5173
    ```
-   Confirm `status: "SUCCESS"` and non-zero `quotes_stored` in the redacted JSON summary.
-2. **If Live AGMARKNET Relay Fails / Times Out During Showcase:**
-   - **Do NOT reset the database.** Prior authentic quotes remain preserved with their original `price_date` (`CACHED_REAL` / `DATED_LAST_KNOWN`).
-   - Both `DecisionHeroCard` (`DATED CACHE MARKET COMPARISON`) and `LiveMarketDecisionCard` automatically surface the amber dated-cache banner showing exact `reportedDate` and `ageDays`, plus the generic sanitized outage alert on `LivePriceComparisonCard`.
-3. **If Open-Meteo Weather Is Offline:**
-   - Weather card & hero render neutral `WEATHER UNAVAILABLE` (`data-weather="unavailable"`) and add a limitation note while keeping market net-proceeds comparisons functional.
-4. **If Demonstrating Legacy 7-Day Forecast / Risk Override (Optional):**
-   - Explicitly check **`Legacy Seeded Demo Mode`** on the input form so the yellow `Legacy Demo Mode Active (Not Live Market Quotes)` banner stays clearly visible.
-
----
-
-## 4. Remaining External Blockers
-- **Credentials & Live Relay Deployment:** `AGMARKNET_RELAY_URL`, `AGMARKNET_RELAY_TOKEN`, and `DATA_GOV_API_KEY` are absent in this local workspace, and the live Vercel relay on `main` still restricts queries to `Maharashtra/Pune/Onion|Tomato` until owner deployment.
-- **ML Forecasting:** Requires >=15 days of authentic daily AGMARKNET history per market/commodity plus retraining and chronological backtesting before enabling normal-mode hold-vs-sell advice.
-- **Google Maps Routing:** Deferred; road distance/travel times require server-side API key + billing configuration.
+2. **If Live AGMARKNET Feed Fails / Times Out:**
+   - Do **not** delete `/tmp/fasaldisha_three_state_live.db`. Preserved prior real quotes render with original `reportedDate`, `CACHED_REAL` / `DATED_LAST_KNOWN`, amber dated-cache warning banners on both `DecisionHeroCard` and `LiveMarketDecisionCard`, and sanitized outage banner on `LivePriceComparisonCard`.
+3. **If Open-Meteo Is Offline:**
+   - Weather UI switches to neutral `WEATHER UNAVAILABLE` (`data-weather="unavailable"`) and adds a route-risk limitation bullet while keeping comparable net-proceeds market ranking active.

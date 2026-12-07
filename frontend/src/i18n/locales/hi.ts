@@ -60,11 +60,11 @@ export const hi: TranslationDictionary = {
     selectStateFirst: '-- पहले राज्य चुनें --',
     coordinateSearchNote: 'खोज निर्देशांक आधारित है और सत्यापित AGMARKNET मंडियों के लिए राज्य सीमा के पार भी खोज सकती है।',
     verifiedMandisShort: '{count} सत्यापित मंडियां',
-    noMandiCoverageSelect: 'अभी AGMARKNET कवरेज नहीं',
-    noDistrictsMappedPrompt: '-- कोई सत्यापित मंडी जिला मैप नहीं --',
+    noMandiCoverageSelect: 'ऐप कैटलॉग में अभी मैप नहीं',
+    noDistrictsMappedPrompt: '-- कैटलॉग में अभी कोई मैप जिला नहीं --',
     districtCoverageSummary: '{mandiCount} सत्यापित एपीएमसी मंडियां मैप हैं (जिले में {quoteCount} लाइव/दिनांकित भाव उपलब्ध)।',
-    noMandiCoverageTitle: 'कवरेज सीमा',
-    noMandiCoverageNotice: '{state} के लिए अभी कोई सत्यापित AGMARKNET मंडी मैपिंग उपलब्ध नहीं है। FasalDisha अपुष्ट बाजार नहीं बनाता।',
+    noMandiCoverageTitle: 'ऐप कैटलॉग सीमा',
+    noMandiCoverageNotice: '{state} अभी FasalDisha के सत्यापित मंडी कैटलॉग में मैप नहीं है। संभव है कि अपस्ट्रीम AGMARKNET पर यहां के भाव उपलब्ध हों, लेकिन सत्यापित मंडी पहचान और निर्देशांक अभी जोड़े नहीं गए हैं।',
   },
 
   location: {
@@ -412,6 +412,8 @@ export const hi: TranslationDictionary = {
     rupeesPerQuintal: '₹/क्विंटल',
     noPriceDash: '—',
     ageDaysSuffix: '{days} दिन पुराना',
+    unitOmittedNote:
+      'इकाई सूचना: अपस्ट्रीम AGMARKNET डेटा में प्रत्येक पंक्ति की इकाई अनुपस्थित थी; प्रति-फसल थोक मूल्य सीमा के अंतर्गत ₹/क्विंटल मानक लागू किया गया है।',
   },
 
   liveDecision: {
@@ -442,5 +444,7 @@ export const hi: TranslationDictionary = {
     noneAssumedTag: 'कोई अतिरिक्त खर्च नहीं माना गया',
     timingUnavailableValue: 'अनुपलब्ध — प्रमाणित बहु-दिवसीय ऐतिहासिक डेटा न होने तक 7-दिन पूर्वानुमान बंद है।',
     weatherCautionPrefix: 'लाइव मौसम चेतावनी:',
+    unitOmittedNote:
+      'इकाई स्पष्टीकरण: अपस्ट्रीम AGMARKNET ने इकाई नहीं दी; प्रति-फसल थोक मूल्य सीमा के तहत ₹/क्विंटल मानक लागू है (स्वतंत्र पंक्ति-स्तरीय इकाई नहीं)।',
   },
 };

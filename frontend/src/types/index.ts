@@ -64,7 +64,7 @@ export interface ResolvedLocation {
   resolutionStatus: 'RESOLVED' | 'OUT_OF_BOUNDS';
 }
 
-export type CoverageStatus = 'VERIFIED_MANDI_CATALOG' | 'NO_AGMARKNET_COVERAGE';
+export type CoverageStatus = 'VERIFIED_MANDI_CATALOG' | 'NOT_MAPPED_IN_CATALOG';
 
 export interface State {
   stateId: string;
@@ -264,6 +264,7 @@ export interface LivePriceObservation {
   modalPrice?: number | null;
   maxPrice?: number | null;
   unit?: string | null;
+  unitBasis?: string | null;
   estimatedGrossSaleValue?: number | null;
   reportedDate?: string | null;
   ageDays?: number | null;
@@ -369,6 +370,7 @@ export interface LiveMarketDecision {
   variety?: string | null;
   grade?: string | null;
   unit?: string | null;
+  unitBasis?: string | null;
   reportedDateWindow?: string | null;
   quantityQuintals: number;
   bestMarket?: MarketNetOption | null;

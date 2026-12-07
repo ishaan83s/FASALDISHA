@@ -434,6 +434,7 @@ export interface TranslationDictionary {
     rupeesPerQuintal: string;
     noPriceDash: string;
     ageDaysSuffix: string;
+    unitOmittedNote: string;
   };
 
   // Real-Data Best Supported Market Now Decision
@@ -465,6 +466,7 @@ export interface TranslationDictionary {
     noneAssumedTag: string;
     timingUnavailableValue: string;
     weatherCautionPrefix: string;
+    unitOmittedNote: string;
   };
 }
 

@@ -14,7 +14,7 @@ import math
 import os
 import sys
 from dataclasses import asdict, dataclass, field
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
@@ -51,6 +51,9 @@ class BacktestReport:
     naive_mape: Optional[float] = None
     beats_naive_mae: bool = False
     certified: bool = False
+    strict_non_overlapping_dates: bool = True
+    train_date_range: Optional[str] = None
+    test_date_range: Optional[str] = None
     blocker: Optional[str] = None
 
 
@@ -299,7 +302,7 @@ def evaluate_real_history_backtest(
 
 
 def audit_synthetic_holdout() -> Optional[BacktestReport]:
-    """Chronological final-20% holdout check on `processed_mandi_data.csv` against Naive Persistence."""
+    """Chronological strict-date holdout check matching ml/src/train_model.py split against Naive Persistence."""
     if not os.path.exists(PROCESSED_SYNTHETIC_PATH):
         return None
     df = pd.read_csv(PROCESSED_SYNTHETIC_PATH)
@@ -310,11 +313,16 @@ def audit_synthetic_holdout() -> Optional[BacktestReport]:
     )["modal_price"].shift(-1)
     df = df.dropna(subset=["target_next_day_price"]).reset_index(drop=True)
 
-    # Strict chronological split by date cutoff (last 20% of dates)
-    unique_dates = sorted(df["date"].unique())
-    cutoff_idx = max(1, int(len(unique_dates) * 0.8))
-    cutoff_date = unique_dates[cutoff_idx]
-    test_df = df[df["date"] >= cutoff_date].copy()
+    # Reconstruct exact ml/src/train_model.py split (`df.sort_values("date").iloc[:int(len*0.8)]`)
+    # and strictly keep ONLY dates strictly after `train_max_date` so boundary-day overlap is 0.
+    df_by_date = df.sort_values("date").reset_index(drop=True)
+    split_index = int(len(df_by_date) * 0.80)
+    train_df = df_by_date.iloc[:split_index]
+    train_min_date = train_df["date"].min().date()
+    train_max_date = train_df["date"].max().date()
+    test_df = df_by_date[df_by_date["date"].dt.date > train_max_date].copy()
+    test_min_date = test_df["date"].min().date()
+    test_max_date = test_df["date"].max().date()
 
     model, encoders, features = _load_ml_model()
     if model is None or encoders is None or features is None:
@@ -337,8 +345,8 @@ def audit_synthetic_holdout() -> Optional[BacktestReport]:
     naive_mape = float(np.mean(np.abs((y_true - y_naive) / np.maximum(y_true, 1.0))) * 100.0)
 
     return BacktestReport(
-        dataset_label="synthetic_mandi_data_chronological_holdout_20pct",
-        total_input_rows=len(df),
+        dataset_label="synthetic_mandi_data_strict_after_train_max_date",
+        total_input_rows=len(df_by_date),
         feature_complete_rows=len(test_df),
         evaluated_rows=len(test_df),
         skipped_unseen_entities=0,
@@ -351,9 +359,12 @@ def audit_synthetic_holdout() -> Optional[BacktestReport]:
         naive_mape=round(naive_mape, 2),
         beats_naive_mae=model_mae < naive_mae,
         certified=False,
+        strict_non_overlapping_dates=train_max_date < test_min_date,
+        train_date_range=f"{train_min_date.isoformat()} to {train_max_date.isoformat()}",
+        test_date_range=f"{test_min_date.isoformat()} to {test_max_date.isoformat()}",
         blocker=(
-            "Holdout uses synthetic 2025 sine-wave data (`ml/src/download_data.py`), "
-            "not real multi-day AGMARKNET observations; cannot certify normal-mode timing advice."
+            "Dates do not overlap train_df, but both train and holdout come from synthetic 2025 "
+            "sine-wave data (`ml/src/download_data.py`), not real AGMARKNET history; cannot certify normal-mode timing advice."
         ),
     )
 

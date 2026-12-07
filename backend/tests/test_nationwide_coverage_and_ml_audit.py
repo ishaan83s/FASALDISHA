@@ -163,9 +163,9 @@ def test_india_catalog_coverage_separation_and_zero_seeded_prices(isolated_natio
         assert states[st_id]["mandiCount"] >= 2
         assert states[st_id]["districtCount"] >= 1
 
-    # Unmapped states report NO_AGMARKNET_COVERAGE and never invent fake districts/mandis
+    # Unmapped states report NOT_MAPPED_IN_CATALOG and never invent fake districts/mandis
     for unmapped_id in ("delhi", "kerala", "bihar"):
-        assert states[unmapped_id]["coverageStatus"] == "NO_AGMARKNET_COVERAGE"
+        assert states[unmapped_id]["coverageStatus"] == "NOT_MAPPED_IN_CATALOG"
         assert states[unmapped_id]["mandiCount"] == 0
         dist_res = client.get(f"/geography/districts?stateId={unmapped_id}")
         assert dist_res.status_code == 200
@@ -415,7 +415,7 @@ def test_negative_cases_unmapped_state_excess_cost_and_weather_outage(isolated_n
     client = isolated_nationwide_env["client"]
     SessionLocal = isolated_nationwide_env["SessionLocal"]
 
-    # 1. Selecting an unmapped NO_AGMARKNET_COVERAGE state fails cleanly with explanation
+    # 1. Selecting an unmapped NOT_MAPPED_IN_CATALOG state fails cleanly with explanation
     unmapped_res = client.post(
         "/analysis/run",
         json={
@@ -430,7 +430,7 @@ def test_negative_cases_unmapped_state_excess_cost_and_weather_outage(isolated_n
         },
     )
     assert unmapped_res.status_code == 422
-    assert "NO_AGMARKNET_COVERAGE" in unmapped_res.json()["error"]["message"]
+    assert "NOT_MAPPED_IN_CATALOG" in unmapped_res.json()["error"]["message"]
 
     # 2. Extreme transport/other costs exceed gross price + Open-Meteo outage still stays honest
     def _fail_weather(*args, **kwargs):
@@ -596,10 +596,240 @@ def test_ml_encoder_no_coercion_and_chronological_backtest_gate(isolated_nationw
     assert bt.model_mae is not None
     assert bt.certified is False
 
-    # 4. Synthetic holdout audit confirms existing model cannot self-certify live timing advice
+    # 4. Synthetic holdout audit confirms strict non-overlapping dates and cannot self-certify live timing advice
     holdout = audit_synthetic_holdout()
     assert holdout is not None
     assert holdout.evaluated_rows > 1000
+    assert holdout.strict_non_overlapping_dates is True
+    assert holdout.train_date_range is not None
+    assert holdout.test_date_range is not None
     assert holdout.certified is False
     assert holdout.naive_mae > 0
     assert holdout.model_mae > 0
+
+
+def test_hand_worked_cost_ties_distant_market_and_unit_provenance(isolated_nationwide_env):
+    """
+    Hand-worked numerical audit + per-commodity quintal bounds + omitted vs explicit unit disclosure + Kota(Grain) alias:
+    Verifies exact gross/transport/handling/net calculations, tie breaking, distant high-price trade-offs,
+    and unit provenance disclosures.
+    """
+    from app.schemas.analysis import (
+        ComparableQuoteGroup,
+        LivePriceComparison,
+        LivePriceObservation,
+        LiveQuoteFreshness,
+        RefreshStatusSummary,
+    )
+    from app.schemas.common import CropGroup, DataClassification, PerishabilityClass, RiskLevel
+    from app.schemas.geography import Commodity, Mandi
+    from app.schemas.weather import WeatherSignal
+    from app.services.agmarknet_service import inspect_quintal_unit
+    from app.services.decision_engine import DecisionEngine
+
+    # A. Per-commodity omitted-unit quintal sanity floor check:
+    # Wheat at 150.0 (above vegetable 100 floor, below grain 500 floor) MUST be rejected!
+    unit_rej, err_rej, prov_rej = inspect_quintal_unit({}, "wheat", 140.0, 150.0, 160.0)
+    assert unit_rej is None
+    assert err_rej == "unit_not_established_or_price_anomaly"
+    assert prov_rej == "UNESTABLISHED"
+
+    # Cotton omitted-unit wholesale price -> UPSTREAM_OMITTED_CONVENTION
+    unit_cot, err_cot, prov_cot = inspect_quintal_unit({}, "cotton", 6800.0, 7200.0, 7450.0)
+    assert unit_cot == "INR/quintal"
+    assert err_cot is None
+    assert prov_cot == "UPSTREAM_OMITTED_CONVENTION"
+
+    # Explicit upstream unit -> UPSTREAM_EXPLICIT
+    unit_exp, err_exp, prov_exp = inspect_quintal_unit({"unit": "INR/Quintal"}, "wheat", 2400.0, 2500.0, 2600.0)
+    assert unit_exp == "INR/quintal"
+    assert err_exp is None
+    assert prov_exp == "UPSTREAM_EXPLICIT"
+
+    # B. Kota(Grain) alias resolves to mandi_kota_bhamashah cleanly
+    SessionLocal = isolated_nationwide_env["SessionLocal"]
+    kg_outcome = _ingest_records(
+        isolated_nationwide_env["monkeypatch"],
+        SessionLocal,
+        states=("rajasthan",),
+        commodities=("wheat",),
+        records=[
+            {
+                "state": "Rajasthan",
+                "district": "Kota",
+                "market": "Kota(Grain)",
+                "commodity": "Wheat",
+                "variety": "Lokwan",
+                "grade": "FAQ",
+                "arrival_date": "07/12/2026",
+                "min_price": "2400",
+                "modal_price": "2550",
+                "max_price": "2680",
+            },
+        ],
+    )
+    assert kg_outcome.quotes_stored == 1
+
+    # C. Hand-worked distant higher-price market vs closer higher-net market (20 q, ₹2.5/q/km, ₹50/q other cost)
+    # Close market: 10 km, modal ₹2,500 -> gross 50,000 - transport (10*2.5*20 = 500) - other (50*20 = 1,000) = ₹48,500
+    # Distant market: 100 km, modal ₹2,700 -> gross 54,000 - transport (100*2.5*20 = 5,000) - other (50*20 = 1,000) = ₹48,000
+    commodity = Commodity(
+        commodity_id="wheat",
+        commodity_name="Wheat",
+        commodity_category="Cereal",
+        perishability_class=PerishabilityClass.NON_PERISHABLE,
+        crop_group=CropGroup.NON_PERISHABLE,
+        unit="quintal",
+        active=True,
+    )
+    m_close = Mandi(
+        mandi_id="m_close",
+        mandi_name="Close Market",
+        state_id="rajasthan",
+        district_id="kota",
+        latitude=25.18,
+        longitude=75.83,
+    )
+    m_far = Mandi(
+        mandi_id="m_far",
+        mandi_name="Distant Higher-Gross Market",
+        state_id="rajasthan",
+        district_id="baran",
+        latitude=25.09,
+        longitude=76.51,
+    )
+    obs_close = LivePriceObservation(
+        mandi_id="m_close",
+        mandi_name="Close Market",
+        district_id="kota",
+        state_id="rajasthan",
+        distance_km=10.0,
+        handles_commodity=True,
+        commodity_id="wheat",
+        commodity_name="Wheat",
+        variety="Lokwan",
+        grade="FAQ",
+        min_price=2400.0,
+        modal_price=2500.0,
+        max_price=2600.0,
+        unit="INR/quintal",
+        unit_basis="UPSTREAM_OMITTED_CONVENTION",
+        estimated_gross_sale_value=50000.0,
+        reported_date="2026-12-07",
+        age_days=1,
+        freshness=LiveQuoteFreshness.CURRENT,
+        classification=DataClassification.REAL,
+        source="AGMARKNET / data.gov.in",
+        status_reason="Current",
+    )
+    obs_far = LivePriceObservation(
+        mandi_id="m_far",
+        mandi_name="Distant Higher-Gross Market",
+        district_id="baran",
+        state_id="rajasthan",
+        distance_km=100.0,
+        handles_commodity=True,
+        commodity_id="wheat",
+        commodity_name="Wheat",
+        variety="Lokwan",
+        grade="FAQ",
+        min_price=2600.0,
+        modal_price=2700.0,
+        max_price=2800.0,
+        unit="INR/quintal",
+        unit_basis="UPSTREAM_OMITTED_CONVENTION",
+        estimated_gross_sale_value=54000.0,
+        reported_date="2026-12-07",
+        age_days=1,
+        freshness=LiveQuoteFreshness.CURRENT,
+        classification=DataClassification.REAL,
+        source="AGMARKNET / data.gov.in",
+        status_reason="Current",
+    )
+    comp = LivePriceComparison(
+        commodity_id="wheat",
+        commodity_name="Wheat",
+        quantity_quintals=20.0,
+        freshness_rule_current_max_age_days=1,
+        comparable_date_window_days=1,
+        comparison_available=True,
+        comparable_mandi_count=2,
+        scope_note="test",
+        comparable_groups=[
+            ComparableQuoteGroup(
+                group_key="wheat|lokwan|faq|INR/QUINTAL|2026-12-07",
+                commodity_name="Wheat",
+                variety="Lokwan",
+                grade="FAQ",
+                unit="INR/quintal",
+                reported_date_window="2026-12-07",
+                comparable_mandi_count=2,
+                comparison_available=True,
+                quotes=[obs_close, obs_far],
+            )
+        ],
+        observations=[obs_close, obs_far],
+        refresh_status=RefreshStatusSummary(status="SUCCESS"),
+    )
+    clear_weather = WeatherSignal(
+        status="ACTIVE",
+        impact_level=RiskLevel.LOW,
+        classification=DataClassification.REAL,
+        source_label="Open-Meteo",
+    )
+
+    live_dec, dec_out = DecisionEngine.evaluate_live_market_decision(
+        commodity=commodity,
+        live_price_comparison=comp,
+        mandi_schemas={"m_close": m_close, "m_far": m_far},
+        quantity_quintals=20.0,
+        transport_rate_per_quintal_per_km=None,  # tests default 2.5 assumption
+        other_cost_per_quintal=50.0,
+        origin_weather=clear_weather,
+        mandi_weather_lookup={},
+    )
+    assert live_dec.unit_basis == "UPSTREAM_OMITTED_CONVENTION"
+    assert live_dec.cost_assumptions.transport_rate_per_quintal_per_km == 2.5
+    assert live_dec.cost_assumptions.transport_rate_source == "DEFAULT_ASSUMPTION"
+    assert live_dec.best_market.mandi_id == "m_close"
+    assert live_dec.best_market.estimated_net_proceeds == 48500.0
+    assert live_dec.ranked_options[1].mandi_id == "m_far"
+    assert live_dec.ranked_options[1].estimated_net_proceeds == 48000.0
+    assert live_dec.ranked_options[1].net_gain_vs_closest == -500.0
+    assert any("omitted the unit field" in lim.lower() for lim in live_dec.assumptions_and_limitations)
+    assert dec_out.final_recommendation.value == "SELL_NOW"
+
+    # D. Hand-worked exact Tie-Break:
+    # Close (10 km, modal ₹2,500) net = 50,000 - 500 = 49,500
+    # Far   (30 km, modal ₹2,550) net = 51,000 - 1,500 = 49,500 -> exact tie! Shorter distance must win & disclose.
+    obs_tie_far = obs_far.model_copy(
+        update={
+            "distance_km": 30.0,
+            "modal_price": 2550.0,
+            "estimated_gross_sale_value": 51000.0,
+            "unit_basis": "UPSTREAM_EXPLICIT",
+        }
+    )
+    obs_tie_close = obs_close.model_copy(update={"unit_basis": "UPSTREAM_EXPLICIT"})
+    tie_comp = comp.model_copy(
+        update={
+            "comparable_groups": [
+                comp.comparable_groups[0].model_copy(update={"quotes": [obs_tie_close, obs_tie_far]})
+            ]
+        }
+    )
+    tie_dec, _ = DecisionEngine.evaluate_live_market_decision(
+        commodity=commodity,
+        live_price_comparison=tie_comp,
+        mandi_schemas={"m_close": m_close, "m_far": m_far},
+        quantity_quintals=20.0,
+        transport_rate_per_quintal_per_km=2.5,
+        other_cost_per_quintal=0.0,
+        origin_weather=clear_weather,
+        mandi_weather_lookup={},
+    )
+    assert tie_dec.unit_basis == "UPSTREAM_EXPLICIT"
+    assert tie_dec.best_market.mandi_id == "m_close"
+    assert tie_dec.ranked_options[0].estimated_net_proceeds == 49500.0
+    assert tie_dec.ranked_options[1].estimated_net_proceeds == 49500.0
+    assert any("tie-break" in lim.lower() for lim in tie_dec.assumptions_and_limitations)

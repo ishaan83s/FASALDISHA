@@ -144,6 +144,7 @@ class LivePriceObservation(BaseSchema):
     modal_price: Optional[float] = None
     max_price: Optional[float] = None
     unit: Optional[str] = None
+    unit_basis: Optional[str] = None
     estimated_gross_sale_value: Optional[float] = None
     reported_date: Optional[str] = None
     age_days: Optional[int] = None
@@ -249,6 +250,7 @@ class LiveMarketDecision(BaseSchema):
     variety: Optional[str] = None
     grade: Optional[str] = None
     unit: Optional[str] = None
+    unit_basis: Optional[str] = None
     reported_date_window: Optional[str] = None
     quantity_quintals: float
     best_market: Optional[MarketNetOption] = None

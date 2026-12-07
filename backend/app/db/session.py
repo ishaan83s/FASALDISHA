@@ -74,6 +74,8 @@ def _apply_schema_compatibility_migration(conn) -> None:
         conn.execute(text("ALTER TABLE mandi_prices ADD COLUMN grade VARCHAR(100) NOT NULL DEFAULT ''"))
     if "unit" not in price_cols:
         conn.execute(text("ALTER TABLE mandi_prices ADD COLUMN unit VARCHAR(30) NOT NULL DEFAULT 'INR/quintal'"))
+    if "unit_provenance" not in price_cols:
+        conn.execute(text("ALTER TABLE mandi_prices ADD COLUMN unit_provenance VARCHAR(40)"))
     if "source" not in price_cols:
         conn.execute(text("ALTER TABLE mandi_prices ADD COLUMN source VARCHAR(100) NOT NULL DEFAULT 'SEEDED'"))
     if "fetched_at" not in price_cols:

@@ -14,21 +14,11 @@ import {
 } from 'lucide-react';
 import type { LiveMarketDecision } from '../types';
 import { useLanguage } from '../i18n';
+import { formatInr } from '../utils/currency';
 
 interface LiveMarketDecisionCardProps {
   decision?: LiveMarketDecision | null;
 }
-
-const formatInr = (value?: number | null): string => {
-  if (value === null || value === undefined || Number.isNaN(value)) {
-    return '—';
-  }
-  const rounded = Math.round(value);
-  if (rounded < 0) {
-    return `−₹${Math.abs(rounded).toLocaleString('en-IN')}`;
-  }
-  return `₹${rounded.toLocaleString('en-IN')}`;
-};
 
 export const LiveMarketDecisionCard: React.FC<LiveMarketDecisionCardProps> = ({
   decision,

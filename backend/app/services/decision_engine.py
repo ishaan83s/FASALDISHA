@@ -31,6 +31,14 @@ from app.config.constants import (
 from app.services.transport_service import TransportService
 
 
+def _format_inr_amount(value: float) -> str:
+    """Format INR consistently to whole rupees when exact, or 2 decimals when fractional paise exist."""
+    rounded = round(float(value), 2)
+    if abs(rounded - round(rounded)) < 0.005:
+        return f"{int(round(rounded)):,}"
+    return f"{rounded:,.2f}"
+
+
 class DecisionEngine:
     @staticmethod
     def evaluate_decision(
@@ -459,13 +467,13 @@ class DecisionEngine:
             cond = best_weather.condition_label or best_weather.impact_level.value
             if is_perishable:
                 weather_caution = (
-                    f"Live Open-Meteo alert ({cond}): elevated transit/spoilage caution for "
-                    f"{commodity.commodity_name}; avoid dispatch delays and protect produce in transit."
+                    f"Live Open-Meteo point alert ({cond}): elevated spoilage risk for "
+                    f"{commodity.commodity_name}; avoid dispatch delays, protect produce from moisture, and check local road conditions separately."
                 )
             else:
                 weather_caution = (
-                    f"Live Open-Meteo alert ({cond}): moderate/high weather caution along corridor; "
-                    "verify tarpaulin/storage protection during transport."
+                    f"Live Open-Meteo point alert ({cond}): moderate/high weather caution near this location; "
+                    "verify tarpaulin/storage protection and check local road conditions separately."
                 )
 
         limitations: List[str] = [
@@ -530,15 +538,15 @@ class DecisionEngine:
             else f"reported quotes on {primary_group.reported_date_window}"
         )
         gain_clause = (
-            f" (+₹{best_option.net_gain_vs_closest:,.0f} vs closest comparable {closest_updated.mandi_name})"
+            f" (+₹{_format_inr_amount(best_option.net_gain_vs_closest or 0.0)} vs closest comparable {closest_updated.mandi_name})"
             if is_travel and (best_option.net_gain_vs_closest or 0.0) > 0
             else " (closest comparable market also yields highest estimated net proceeds)"
         )
         human_reason = (
             f"Best supported market now among {len(ranked_options)} comparable {commodity.commodity_name}{spec_clause} "
-            f"markets using {date_clause}: {best_option.mandi_name} at ₹{best_option.modal_price:,.0f}/quintal "
-            f"(est. net proceeds ₹{best_option.estimated_net_proceeds:,.0f} = ₹{best_option.estimated_gross_value:,.0f} gross "
-            f"- ₹{best_option.total_estimated_cost:,.0f} est. straight-line transport/handling){gain_clause}. "
+            f"markets using {date_clause}: {best_option.mandi_name} at ₹{_format_inr_amount(best_option.modal_price)}/quintal "
+            f"(est. net proceeds ₹{_format_inr_amount(best_option.estimated_net_proceeds)} = ₹{_format_inr_amount(best_option.estimated_gross_value)} gross "
+            f"- ₹{_format_inr_amount(best_option.total_estimated_cost)} est. straight-line transport/handling){gain_clause}. "
             "7-day sell-now vs wait timing advice is withheld pending validated multi-day historical forecasts."
         )
 

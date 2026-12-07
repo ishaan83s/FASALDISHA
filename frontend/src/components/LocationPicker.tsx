@@ -58,7 +58,7 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
     () => [
       {
         id: 'pune-onion',
-        name: 'Scenario A: Pune Onion (Weather Risk Override)',
+        name: 'Scenario A: Pune Onion (Live Spot Comparison)',
         title: t('location.presets.puneOnionTitle'),
         description: t('location.presets.puneOnionDesc'),
         stateId: 'maharashtra',
@@ -72,7 +72,7 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
       },
       {
         id: 'nashik-tomato',
-        name: 'Scenario B: Tomato (Perishable vs Non-Perishable Urgency)',
+        name: 'Scenario B: Nashik Tomato (Perishable Spot)',
         title: t('location.presets.nashikTomatoTitle'),
         description: t('location.presets.nashikTomatoDesc'),
         stateId: 'maharashtra',
@@ -86,7 +86,7 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
       },
       {
         id: 'kota-wheat',
-        name: 'Scenario C: Wheat (Non-Perishable Normal Hold)',
+        name: 'Scenario C: Kota Wheat (Multi-Mandi Spot)',
         title: t('location.presets.kotaWheatTitle'),
         description: t('location.presets.kotaWheatDesc'),
         stateId: 'rajasthan',

@@ -692,6 +692,10 @@ try {
     !formHtml.includes('id="demo-mode-toggle" checked=""'),
     'Demo mode toggle must default to unchecked'
   );
+  assert(!formHtml.includes('Risk Override'), 'Normal-mode form selector must not advertise Risk Override');
+  assert(!formHtml.includes('Standard Hold'), 'Normal-mode form selector must not advertise Standard Hold');
+  assert(formHtml.includes('Live Spot Compare'), 'Normal-mode form selector missing Live Spot Compare badge');
+  assert(formHtml.includes('Grain Cluster'), 'Normal-mode form selector missing Grain Cluster badge');
 
   // 2. Empty cache (outage) -> Reported comparison unavailable, zero legacy cards
   const outageHtml = renderPage(ResultsDashboardPage, {
@@ -765,6 +769,22 @@ try {
     liveWeatherHtml.includes('data-weather="sunny"'),
     'Regional hero should reflect live Open-Meteo sunny weather'
   );
+  assert(
+    liveWeatherHtml.includes('CLEAR POINT WEATHER'),
+    'Weather card should display CLEAR POINT WEATHER badge'
+  );
+  assert(
+    liveWeatherHtml.includes('cannot verify road conditions'),
+    'Weather card should explain local weather cannot verify road conditions'
+  );
+  assert(
+    !liveWeatherHtml.includes('Safe road transit'),
+    'Weather card must not claim Safe road transit from point Open-Meteo data'
+  );
+  assert(
+    !liveWeatherHtml.includes('weather radar'),
+    'Weather card must not claim weather radar'
+  );
   assertNoLegacyCards(liveWeatherHtml, 'Live weather normal dashboard', true);
 
   // 8. Explicit UNAVAILABLE weather renders neutral visual state without fabricating sunny/cloudy risk
@@ -791,8 +811,9 @@ try {
     'Weather card must display WEATHER UNAVAILABLE badge'
   );
   assert(
-    !unavailableWeatherHtml.includes('CLEAR TRANSIT CONDITIONS'),
-    'Unavailable weather must never claim CLEAR TRANSIT CONDITIONS'
+    !unavailableWeatherHtml.includes('CLEAR POINT WEATHER') &&
+      !unavailableWeatherHtml.includes('CLEAR TRANSIT CONDITIONS'),
+    'Unavailable weather must never claim CLEAR POINT WEATHER or CLEAR TRANSIT CONDITIONS'
   );
 
   // 9. Hindi language rendering in Normal Mode (including translated units & weather conditions)
@@ -987,8 +1008,82 @@ try {
     'Omitted-unit disclosure missing in LiveMarketDecisionCard'
   );
 
+  // 13. Fractional paise consistency across DecisionHeroCard & LiveMarketDecisionCard & WeatherAlert copy
+  const fractionalLiveResult = {
+    ...payloads.liveResult,
+    livePriceComparison: {
+      ...payloads.liveResult.livePriceComparison,
+      quantityQuintals: 25,
+      observations: payloads.liveResult.livePriceComparison.observations.map((obs, idx) =>
+        idx === 0 ? { ...obs, modalPrice: 3800, estimatedGrossSaleValue: 95000 } : obs
+      ),
+      comparableGroups: payloads.liveResult.livePriceComparison.comparableGroups.map((g) => ({
+        ...g,
+        quotes: g.quotes.map((q, idx) =>
+          idx === 0 ? { ...q, modalPrice: 3800, estimatedGrossSaleValue: 95000 } : q
+        ),
+      })),
+    },
+    liveMarketDecision: {
+      ...payloads.liveResult.liveMarketDecision,
+      bestMarket: {
+        ...payloads.liveResult.liveMarketDecision.bestMarket,
+        modalPrice: 3800,
+        estimatedGrossValue: 95000,
+        totalEstimatedCost: 792.5,
+        estimatedNetProceeds: 94207.5,
+      },
+      rankedOptions: payloads.liveResult.liveMarketDecision.rankedOptions.map((o, idx) =>
+        idx === 0
+          ? {
+              ...o,
+              modalPrice: 3800,
+              estimatedGrossValue: 95000,
+              totalEstimatedCost: 792.5,
+              estimatedNetProceeds: 94207.5,
+            }
+          : o
+      ),
+    },
+  };
+  const fractionalHtml = renderPage(ResultsDashboardPage, {
+    result: fractionalLiveResult,
+    onModifySearch: () => {},
+  });
+  assert(
+    fractionalHtml.includes('₹94,207.50'),
+    'Hero and comparison cards must render exact 2-decimal fractional net proceeds (₹94,207.50)'
+  );
+  assert(
+    fractionalHtml.includes('₹792.50'),
+    'Hero subtext and table must render exact 2-decimal fractional transport cost (₹792.50)'
+  );
+  assert(
+    fractionalHtml.includes('₹95,000') && !fractionalHtml.includes('₹95,000.00'),
+    'Whole-rupee gross value should omit spurious .00 decimals'
+  );
+  assert(
+    !fractionalHtml.includes('₹793') && !fractionalHtml.includes('₹94,208'),
+    'Dashboard must not round ₹792.50 / ₹94,207.50 inconsistently to ₹793 / ₹94,208'
+  );
+
+  const { WeatherAlert } = await server.ssrLoadModule('/src/components/WeatherAlert.tsx');
+  const weatherAlertHtml = renderPage(WeatherAlert, { weather: liveWithOpenMeteo.weather });
+  assert(
+    weatherAlertHtml.includes('Clear Point Weather (Origin)'),
+    'WeatherAlert must label Clear Point Weather (Origin)'
+  );
+  assert(
+    weatherAlertHtml.includes('Road transit safety is not verified'),
+    'WeatherAlert must state road transit safety is not verified'
+  );
+  assert(
+    !weatherAlertHtml.includes('Optimal Weather') && !weatherAlertHtml.includes('transit disruptions'),
+    'WeatherAlert must not claim Optimal Weather & Transit or no transit disruptions'
+  );
+
   console.log(
-    'FRONTEND DASHBOARD & FORM TESTS PASSED (Empty Cache, One Stale, One Current, Two Comparable, Demo Mode, Live Weather, Unavailable Weather, Hindi, Nationwide Coverage, Mobile/Unit Disclosures).'
+    'FRONTEND DASHBOARD & FORM TESTS PASSED (Empty Cache, One Stale, One Current, Two Comparable, Demo Mode, Live Weather, Unavailable Weather, Hindi, Nationwide Coverage, Mobile/Unit Disclosures, Point Weather & Fractional INR).'
   );
   }
 } finally {

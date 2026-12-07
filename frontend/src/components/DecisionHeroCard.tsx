@@ -16,6 +16,7 @@ import type {
   LiveQuoteFreshness,
 } from '../types';
 import { useLanguage } from '../i18n';
+import { formatInr, formatInrNumber } from '../utils/currency';
 import { translateWeatherCondition } from '../i18n/translators';
 import { RegionalAnimatedBackground } from './RegionalAnimatedBackground';
 import {
@@ -46,14 +47,6 @@ interface DecisionHeroCardProps {
   livePriceComparison?: LivePriceComparison | null;
   liveMarketDecision?: LiveMarketDecision | null;
 }
-
-const formatInr = (val: number): string => {
-  const rounded = Math.round(val);
-  if (rounded < 0) {
-    return `−₹${Math.abs(rounded).toLocaleString('en-IN')}`;
-  }
-  return `₹${rounded.toLocaleString('en-IN')}`;
-};
 
 export const DecisionHeroCard: React.FC<DecisionHeroCardProps> = ({
   decision,
@@ -382,8 +375,8 @@ export const DecisionHeroCard: React.FC<DecisionHeroCardProps> = ({
                 </p>
                 <span className="text-[11px] text-emerald-100/90 mt-0.5 block">
                   {t('decisionHero.liveDecisionNetSubtext', {
-                    gross: Math.round(liveBestMarket.estimatedGrossValue).toLocaleString('en-IN'),
-                    cost: Math.round(liveBestMarket.totalEstimatedCost).toLocaleString('en-IN'),
+                    gross: formatInrNumber(liveBestMarket.estimatedGrossValue),
+                    cost: formatInrNumber(liveBestMarket.totalEstimatedCost),
                   })}
                 </span>
               </div>

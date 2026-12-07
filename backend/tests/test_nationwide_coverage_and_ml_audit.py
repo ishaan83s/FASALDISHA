@@ -833,3 +833,46 @@ def test_hand_worked_cost_ties_distant_market_and_unit_provenance(isolated_natio
     assert tie_dec.ranked_options[0].estimated_net_proceeds == 49500.0
     assert tie_dec.ranked_options[1].estimated_net_proceeds == 49500.0
     assert any("tie-break" in lim.lower() for lim in tie_dec.assumptions_and_limitations)
+
+    # E. Hand-worked Fractional Paise Consistency (25 q, ₹3,800/q gross ₹95,000, cost ₹792.50 -> net ₹94,207.50):
+    obs_frac_close = obs_close.model_copy(
+        update={
+            "distance_km": 12.68,
+            "modal_price": 3800.0,
+            "estimated_gross_sale_value": 95000.0,
+            "unit_basis": "UPSTREAM_EXPLICIT",
+        }
+    )
+    obs_frac_far = obs_far.model_copy(
+        update={
+            "distance_km": 40.0,
+            "modal_price": 3700.0,
+            "estimated_gross_sale_value": 92500.0,
+            "unit_basis": "UPSTREAM_EXPLICIT",
+        }
+    )
+    frac_comp = comp.model_copy(
+        update={
+            "quantity_quintals": 25.0,
+            "comparable_groups": [
+                comp.comparable_groups[0].model_copy(update={"quotes": [obs_frac_close, obs_frac_far]})
+            ],
+            "observations": [obs_frac_close, obs_frac_far],
+        }
+    )
+    frac_dec, frac_dec_out = DecisionEngine.evaluate_live_market_decision(
+        commodity=commodity,
+        live_price_comparison=frac_comp,
+        mandi_schemas={"m_close": m_close, "m_far": m_far},
+        quantity_quintals=25.0,
+        transport_rate_per_quintal_per_km=2.5,
+        other_cost_per_quintal=0.0,
+        origin_weather=clear_weather,
+        mandi_weather_lookup={},
+    )
+    assert frac_dec.best_market.estimated_gross_value == 95000.0
+    assert frac_dec.best_market.total_estimated_cost == 792.5
+    assert frac_dec.best_market.estimated_net_proceeds == 94207.5
+    assert "₹94,207.50" in frac_dec_out.human_readable_reason
+    assert "₹95,000 gross" in frac_dec_out.human_readable_reason
+    assert "₹792.50 est." in frac_dec_out.human_readable_reason

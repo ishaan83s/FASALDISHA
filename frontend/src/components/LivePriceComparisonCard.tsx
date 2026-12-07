@@ -13,17 +13,11 @@ import {
 } from 'lucide-react';
 import type { LivePriceComparison, LivePriceObservation, LiveQuoteFreshness } from '../types';
 import { useLanguage } from '../i18n';
+import { formatInr } from '../utils/currency';
 
 interface LivePriceComparisonCardProps {
   comparison?: LivePriceComparison | null;
 }
-
-const formatInr = (value?: number | null): string => {
-  if (value === null || value === undefined || Number.isNaN(value)) {
-    return '—';
-  }
-  return `₹${Math.round(value).toLocaleString('en-IN')}`;
-};
 
 export const LivePriceComparisonCard: React.FC<LivePriceComparisonCardProps> = ({
   comparison,

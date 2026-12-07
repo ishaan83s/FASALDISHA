@@ -14,20 +14,26 @@ Source-Specific Unit Convention (Resource 9ef84268-d588-465a-a308-a864a43d0070):
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import logging
 import math
 import re
+import threading
 import time
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
+import uuid
 
 import httpx
-from sqlalchemy.orm import Session
+from sqlalchemy import inspect
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, sessionmaker
 
+from app.config.redaction import redact_secrets
 from app.config.settings import settings
-from app.db.models import MandiModel, MandiPriceModel, MarketRefreshRunModel
+from app.db.models import MandiModel, MandiPriceModel, MarketRefreshLeaseModel, MarketRefreshRunModel
 from app.db.seed.india_catalog import EXPANDED_VERIFIED_MARKET_MAPPINGS
 from app.db.session import SessionLocal
+from app.utils.http_backoff import parse_retry_after_seconds
 
 logger = logging.getLogger("fasaldisha.agmarknet")
 
@@ -88,16 +94,9 @@ _EXPLICIT_QUINTAL_UNITS = {
     "rs per quintal",
 }
 
-_API_KEY_URL_PATTERN = re.compile(r"([?&]api-key=)[^&\s'\"]+", re.IGNORECASE)
-
-
-def redact_secrets(text: str, secret: Optional[str] = None) -> str:
-    """Strip data.gov.in api-key values from URLs, logs, and exception strings."""
-    cleaned = _API_KEY_URL_PATTERN.sub(r"\1REDACTED", text or "")
-    for candidate in (secret, settings.DATA_GOV_API_KEY, settings.AGMARKNET_RELAY_TOKEN):
-        if candidate and candidate.strip():
-            cleaned = cleaned.replace(candidate.strip(), "<REDACTED>")
-    return cleaned
+_REFRESH_PROCESS_LOCK = threading.Lock()
+_REFRESH_LEASE_NAME = "agmarknet_spot_refresh"
+_REFRESH_LEASE_TTL_SECONDS = 1200
 
 
 def _sanitize_log_arg(value: Any) -> Any:
@@ -491,6 +490,14 @@ class AgmarknetFetchError(RuntimeError):
     """Raised when an upstream AGMARKNET HTTP call fails after bounded retries."""
 
 
+class AgmarknetRateLimitError(AgmarknetFetchError):
+    """Raised when upstream returns HTTP 429 so schedulers can apply Retry-After backoff."""
+
+    def __init__(self, message: str, retry_after_seconds: float) -> None:
+        super().__init__(message)
+        self.retry_after_seconds = float(retry_after_seconds)
+
+
 @dataclass
 class FetchBatchResult:
     commodity_filter: str
@@ -503,7 +510,7 @@ class RefreshOutcome:
     run_id: str
     status: str  # SUCCESS | FAILED | SKIPPED
     target_commodities: List[str]
-    result_classification: str = "FAILED"  # IMPORTED_QUOTES | ZERO_USABLE_QUOTES | SKIPPED_MISSING_CONFIG | FAILED
+    result_classification: str = "FAILED"  # IMPORTED_QUOTES | ZERO_USABLE_QUOTES | SKIPPED_MISSING_CONFIG | SKIPPED_CONCURRENT_REFRESH | RATE_LIMITED | FAILED
     summary: str = ""
     pages_fetched: int = 0
     records_fetched: int = 0
@@ -512,6 +519,7 @@ class RefreshOutcome:
     skip_reasons: Dict[str, int] = field(default_factory=dict)
     unmapped_markets: List[str] = field(default_factory=list)
     error_message: Optional[str] = None
+    retry_after_seconds: Optional[float] = None
     started_at: str = ""
     finished_at: str = ""
 
@@ -585,7 +593,26 @@ class AgmarknetClient:
                     raise AgmarknetFetchError(
                         f"AGMARKNET request rejected (HTTP {response.status_code}): {detail}"
                     )
-                if response.status_code >= 500 or response.status_code == 429:
+                if response.status_code == 429:
+                    raw_retry = response.headers.get("Retry-After")
+                    parsed_wait = parse_retry_after_seconds(
+                        raw_retry,
+                        default_seconds=0.0,
+                        max_seconds=settings.AGMARKNET_RATE_LIMIT_MAX_COOLDOWN_SECONDS,
+                    )
+                    if attempt + 1 < attempts and parsed_wait <= 5.0:
+                        self._sleep(parsed_wait if parsed_wait > 0 else min(2.0 ** attempt, 4.0))
+                        continue
+                    effective_cooldown = (
+                        parsed_wait
+                        if parsed_wait > 0
+                        else float(settings.AGMARKNET_RATE_LIMIT_COOLDOWN_SECONDS)
+                    )
+                    raise AgmarknetRateLimitError(
+                        f"AGMARKNET request rate-limited (HTTP 429); cooldown {int(round(effective_cooldown))}s",
+                        retry_after_seconds=effective_cooldown,
+                    )
+                if response.status_code >= 500:
                     raise httpx.HTTPStatusError(
                         f"Transient upstream status {response.status_code}",
                         request=response.request,
@@ -596,6 +623,8 @@ class AgmarknetClient:
                 if not isinstance(payload, dict) or not isinstance(payload.get("records"), list):
                     raise AgmarknetFetchError("Malformed AGMARKNET response payload (missing records list)")
                 return payload
+            except AgmarknetRateLimitError:
+                raise
             except AgmarknetFetchError:
                 raise
             except (httpx.TimeoutException, httpx.TransportError, httpx.HTTPStatusError, ValueError) as exc:
@@ -834,6 +863,68 @@ class AgmarknetRefreshService:
         db.refresh(run)
         return run
 
+    @staticmethod
+    def _acquire_db_lease(bind_engine: Any, owner_id: str, ttl_seconds: int = _REFRESH_LEASE_TTL_SECONDS) -> bool:
+        if bind_engine is None:
+            return True
+        try:
+            with bind_engine.connect() as conn:
+                if not inspect(conn).has_table("market_refresh_leases"):
+                    return True
+        except Exception:
+            return True
+
+        SessionCls = sessionmaker(autocommit=False, autoflush=False, bind=bind_engine)
+        now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
+        expires_naive = now_naive + timedelta(seconds=max(30, int(ttl_seconds)))
+        lease_db = SessionCls()
+        try:
+            lease_db.query(MarketRefreshLeaseModel).filter(
+                MarketRefreshLeaseModel.lock_name == _REFRESH_LEASE_NAME,
+                MarketRefreshLeaseModel.expires_at <= now_naive,
+            ).delete(synchronize_session=False)
+            lease_db.commit()
+
+            lease_db.add(
+                MarketRefreshLeaseModel(
+                    lock_name=_REFRESH_LEASE_NAME,
+                    owner_id=owner_id,
+                    acquired_at=now_naive,
+                    expires_at=expires_naive,
+                )
+            )
+            lease_db.commit()
+            return True
+        except IntegrityError:
+            lease_db.rollback()
+            return False
+        finally:
+            lease_db.close()
+
+    @staticmethod
+    def _release_db_lease(bind_engine: Any, owner_id: str) -> None:
+        if bind_engine is None:
+            return
+        try:
+            with bind_engine.connect() as conn:
+                if not inspect(conn).has_table("market_refresh_leases"):
+                    return
+        except Exception:
+            return
+
+        SessionCls = sessionmaker(autocommit=False, autoflush=False, bind=bind_engine)
+        lease_db = SessionCls()
+        try:
+            lease_db.query(MarketRefreshLeaseModel).filter(
+                MarketRefreshLeaseModel.lock_name == _REFRESH_LEASE_NAME,
+                MarketRefreshLeaseModel.owner_id == owner_id,
+            ).delete(synchronize_session=False)
+            lease_db.commit()
+        except Exception:
+            lease_db.rollback()
+        finally:
+            lease_db.close()
+
     @classmethod
     def refresh_spot_prices(
         cls,
@@ -842,10 +933,11 @@ class AgmarknetRefreshService:
         commodities: Sequence[str] = SUPPORTED_COMMODITIES,
         district: Optional[str] = None,
         client: Optional[AgmarknetClient] = None,
+        use_process_lock: bool = True,
     ) -> RefreshOutcome:
         """
-        Execute an atomic, idempotent spot price refresh across supported states & commodities.
-        Failed or incomplete fetches preserve every prior stored quote untouched.
+        Execute an atomic, idempotent, non-overlapping spot price refresh across supported states & commodities.
+        Failed, rate-limited, or concurrent skipped refreshes preserve every prior stored quote and date untouched.
         """
         own_session = db is None
         session = db or SessionLocal()
@@ -866,7 +958,43 @@ class AgmarknetRefreshService:
         district_label = normalize_whitespace(district) or "ALL"
         agmarknet_client = client or AgmarknetClient()
 
+        process_lock_acquired = True
+        if use_process_lock:
+            process_lock_acquired = _REFRESH_PROCESS_LOCK.acquire(blocking=False)
+        if not process_lock_acquired:
+            finished_at = datetime.now(timezone.utc)
+            if own_session:
+                session.close()
+            logger.info("AGMARKNET refresh skipped because another refresh is active in this process.")
+            return RefreshOutcome(
+                run_id="",
+                status="SKIPPED",
+                target_commodities=target_ids,
+                result_classification="SKIPPED_CONCURRENT_REFRESH",
+                summary="Refresh skipped: another refresh is already running; prior cached quotes preserved.",
+                started_at=started_at.isoformat(),
+                finished_at=finished_at.isoformat(),
+            )
+
+        lease_owner = str(uuid.uuid4())
+        lease_acquired = False
+        bind_engine = None
         try:
+            bind_engine = session.get_bind()
+            lease_acquired = cls._acquire_db_lease(bind_engine, lease_owner)
+            if not lease_acquired:
+                finished_at = datetime.now(timezone.utc)
+                logger.info("AGMARKNET refresh skipped because an active database refresh lease exists.")
+                return RefreshOutcome(
+                    run_id="",
+                    status="SKIPPED",
+                    target_commodities=target_ids,
+                    result_classification="SKIPPED_CONCURRENT_REFRESH",
+                    summary="Refresh skipped: another worker holds the active refresh lease; prior cached quotes preserved.",
+                    started_at=started_at.isoformat(),
+                    finished_at=finished_at.isoformat(),
+                )
+
             batches: List[FetchBatchResult] = []
             for state_id in target_states:
                 state_filter = STATE_FILTER_NAMES[state_id]
@@ -897,32 +1025,47 @@ class AgmarknetRefreshService:
                 row[0] for row in session.query(MandiModel.mandi_id).all()
             }
 
+            existing_quote_map: Dict[Tuple[str, str, str, str, str, str, str], MandiPriceModel] = {}
+            seen_commodities = {q.commodity_id for q in quotes if q.mandi_id in known_mandi_ids}
+            seen_dates = {q.price_date for q in quotes if q.mandi_id in known_mandi_ids}
+            if seen_commodities and seen_dates:
+                existing_rows = (
+                    session.query(MandiPriceModel)
+                    .filter(
+                        MandiPriceModel.commodity_id.in_(list(seen_commodities)),
+                        MandiPriceModel.price_date.in_(list(seen_dates)),
+                        MandiPriceModel.source == AGMARKNET_SOURCE_LABEL,
+                    )
+                    .all()
+                )
+                for row in existing_rows:
+                    key = (
+                        row.mandi_id,
+                        row.commodity_id,
+                        row.price_date,
+                        normalize_whitespace(row.variety).lower(),
+                        normalize_whitespace(row.grade).lower(),
+                        row.unit,
+                        row.source,
+                    )
+                    existing_quote_map[key] = row
+
             stored_count = 0
             for q in quotes:
                 if q.mandi_id not in known_mandi_ids:
                     skip_reasons["missing_catalog_mandi"] = skip_reasons.get("missing_catalog_mandi", 0) + 1
                     continue
 
-                existing_candidates = (
-                    session.query(MandiPriceModel)
-                    .filter(
-                        MandiPriceModel.mandi_id == q.mandi_id,
-                        MandiPriceModel.commodity_id == q.commodity_id,
-                        MandiPriceModel.price_date == q.price_date,
-                        MandiPriceModel.unit == q.unit,
-                        MandiPriceModel.source == q.source,
-                    )
-                    .all()
+                lookup_key = (
+                    q.mandi_id,
+                    q.commodity_id,
+                    q.price_date,
+                    q.variety.lower(),
+                    q.grade.lower(),
+                    q.unit,
+                    q.source,
                 )
-                existing = next(
-                    (
-                        row
-                        for row in existing_candidates
-                        if normalize_whitespace(row.variety).lower() == q.variety.lower()
-                        and normalize_whitespace(row.grade).lower() == q.grade.lower()
-                    ),
-                    None,
-                )
+                existing = existing_quote_map.get(lookup_key)
 
                 if existing:
                     existing.min_price = q.min_price
@@ -936,25 +1079,25 @@ class AgmarknetRefreshService:
                     existing.source_classification = "REAL"
                     existing.fetched_at = q.fetched_at
                 else:
-                    session.add(
-                        MandiPriceModel(
-                            mandi_id=q.mandi_id,
-                            commodity_id=q.commodity_id,
-                            price_date=q.price_date,
-                            min_price=q.min_price,
-                            modal_price=q.modal_price,
-                            max_price=q.max_price,
-                            source_classification="REAL",
-                            provider_market_name=q.provider_market_name,
-                            provider_market_id=q.provider_market_id,
-                            variety=q.variety,
-                            grade=q.grade,
-                            unit=q.unit,
-                            unit_provenance=q.unit_provenance,
-                            source=q.source,
-                            fetched_at=q.fetched_at,
-                        )
+                    new_row = MandiPriceModel(
+                        mandi_id=q.mandi_id,
+                        commodity_id=q.commodity_id,
+                        price_date=q.price_date,
+                        min_price=q.min_price,
+                        modal_price=q.modal_price,
+                        max_price=q.max_price,
+                        source_classification="REAL",
+                        provider_market_name=q.provider_market_name,
+                        provider_market_id=q.provider_market_id,
+                        variety=q.variety,
+                        grade=q.grade,
+                        unit=q.unit,
+                        unit_provenance=q.unit_provenance,
+                        source=q.source,
+                        fetched_at=q.fetched_at,
                     )
+                    session.add(new_row)
+                    existing_quote_map[lookup_key] = new_row
                 stored_count += 1
 
             finished_at = datetime.now(timezone.utc)
@@ -1033,6 +1176,33 @@ class AgmarknetRefreshService:
                 finished_at=finished_at.isoformat(),
             )
 
+        except AgmarknetRateLimitError as exc:
+            session.rollback()
+            finished_at = datetime.now(timezone.utc)
+            sanitized = redact_secrets(str(exc), agmarknet_client.api_key)
+            logger.warning("AGMARKNET spot price refresh rate-limited: %s", sanitized)
+            run = cls._record_run(
+                db=session,
+                status="FAILED",
+                target_commodities=target_ids,
+                started_at=started_at,
+                finished_at=finished_at,
+                target_state=state_label,
+                target_district=district_label,
+                error_message=sanitized,
+            )
+            return RefreshOutcome(
+                run_id=run.run_id,
+                status="FAILED",
+                target_commodities=target_ids,
+                result_classification="RATE_LIMITED",
+                summary=f"Refresh rate-limited: {run.error_message}; prior cached quotes preserved.",
+                error_message=run.error_message,
+                retry_after_seconds=exc.retry_after_seconds,
+                started_at=started_at.isoformat(),
+                finished_at=finished_at.isoformat(),
+            )
+
         except Exception as exc:
             session.rollback()
             finished_at = datetime.now(timezone.utc)
@@ -1060,6 +1230,10 @@ class AgmarknetRefreshService:
             )
 
         finally:
+            if lease_acquired:
+                cls._release_db_lease(bind_engine, lease_owner)
+            if use_process_lock and process_lock_acquired:
+                _REFRESH_PROCESS_LOCK.release()
             if own_session:
                 session.close()
 

@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.config.redaction import redact_secrets
 from app.config.settings import settings
 from app.db.session import init_db
 from app.db.seed.seed_data import seed_database
@@ -18,8 +19,8 @@ from app.services.agmarknet_probe import probe_agmarknet
 from app.services.agmarknet_service import (
     AgmarknetRefreshService,
     install_httpx_log_redaction_filter,
-    redact_secrets,
 )
+from app.services.refresh_scheduler import periodic_agmarknet_refresh_loop
 from app.api.routes import (
     health_router,
     geography_router,
@@ -96,12 +97,29 @@ async def lifespan(app: FastAPI):
         logger.warning("FasalDisha ML Subsystem startup check notice (%s: %s).", type(e).__name__, e)
 
     startup_refresh_task: asyncio.Task | None = None
-    if settings.AGMARKNET_REFRESH_ON_STARTUP:
+    periodic_refresh_task: asyncio.Task | None = None
+    periodic_stop_event: asyncio.Event | None = None
+
+    if settings.AGMARKNET_PERIODIC_REFRESH_ENABLED:
         logger.info(
-            "AGMARKNET_REFRESH_ON_STARTUP enabled: scheduling background Pune onion and tomato refresh."
+            "AGMARKNET_PERIODIC_REFRESH_ENABLED is active: scheduling background refresh every %ds (startup_catchup=%s).",
+            settings.AGMARKNET_PERIODIC_REFRESH_INTERVAL_SECONDS,
+            settings.AGMARKNET_PERIODIC_STARTUP_CATCHUP_ENABLED,
+        )
+        periodic_stop_event = asyncio.Event()
+        periodic_refresh_task = asyncio.create_task(
+            periodic_agmarknet_refresh_loop(stop_event=periodic_stop_event)
+        )
+    elif settings.AGMARKNET_REFRESH_ON_STARTUP:
+        logger.info(
+            "AGMARKNET_REFRESH_ON_STARTUP enabled: scheduling background multi-state refresh."
         )
         startup_refresh_task = asyncio.create_task(_execute_startup_agmarknet_refresh())
+
     app.state.startup_refresh_task = startup_refresh_task
+    app.state.periodic_refresh_task = periodic_refresh_task
+    app.state.periodic_refresh_stop_event = periodic_stop_event
+
     startup_probe_task = None
     if settings.AGMARKNET_PROBE_ON_STARTUP:
         startup_probe_task = asyncio.create_task(asyncio.to_thread(probe_agmarknet))
@@ -109,8 +127,11 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
+        if periodic_stop_event is not None:
+            periodic_stop_event.set()
         pending = [
-            task for task in (startup_refresh_task, startup_probe_task)
+            task
+            for task in (startup_refresh_task, periodic_refresh_task, startup_probe_task)
             if task is not None and not task.done()
         ]
         for task in pending:

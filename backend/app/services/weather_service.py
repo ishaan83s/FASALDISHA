@@ -4,6 +4,7 @@ SSOT Reference: 02_DATA_AND_ML_SSOT.md, 13_JUDGE_PROOF_AND_P0_ACCEPTANCE.md
 """
 import logging
 import time
+from datetime import datetime, timezone
 from threading import Lock
 from typing import Dict, Optional, Tuple
 
@@ -14,13 +15,54 @@ from app.config.settings import settings
 from app.db.models import WeatherEventModel
 from app.schemas.common import DataClassification, RiskLevel
 from app.schemas.weather import WeatherEventDetail, WeatherSignal
+from app.utils.http_backoff import parse_retry_after_seconds
 
 logger = logging.getLogger("fasaldisha.weather")
 
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
 _CACHE_TTL_SECONDS = 600  # 10 minutes
-_weather_cache: Dict[Tuple[float, float], Tuple[float, WeatherSignal]] = {}
 _cache_lock = Lock()
+_rate_limited_until: Optional[float] = None
+
+
+class _WeatherCacheDict(dict):
+    """Cache container whose `.clear()` also resets global HTTP 429 cooldown state."""
+
+    def clear(self) -> None:  # type: ignore[override]
+        global _rate_limited_until
+        super().clear()
+        _rate_limited_until = None
+
+
+_weather_cache: Dict[Tuple[float, float], Tuple[float, WeatherSignal]] = _WeatherCacheDict()
+
+
+def is_open_meteo_cooldown_active(now_mono: Optional[float] = None) -> bool:
+    """Return True if Open-Meteo recently returned HTTP 429 and cooldown has not expired."""
+    ref_now = time.monotonic() if now_mono is None else now_mono
+    with _cache_lock:
+        return _rate_limited_until is not None and ref_now < _rate_limited_until
+
+
+def _format_aged_source_label(signal: WeatherSignal, suffix_reason: str) -> str:
+    obs_note = f" from {signal.observed_at}" if signal.observed_at else ""
+    return f"Open-Meteo Live Forecast API (Cached real observation{obs_note}; {suffix_reason})"
+
+
+def _build_aged_cached_signal(
+    cached_signal: WeatherSignal,
+    location_name: Optional[str],
+    suffix_reason: str,
+) -> WeatherSignal:
+    """Return a copy of the last real Open-Meteo observation without altering its observed timestamp."""
+    aged = cached_signal.model_copy(deep=True)
+    aged.classification = DataClassification.CACHED_REAL
+    aged.source_label = _format_aged_source_label(cached_signal, suffix_reason)
+    if location_name:
+        aged.location_name = location_name
+    for ev in aged.events:
+        ev.classification = DataClassification.CACHED_REAL
+    return aged
 
 # WMO Weather interpretation codes (WW) -> (Condition Label, Base RiskLevel, Event Type)
 _WMO_CODE_MAP: Dict[int, Tuple[str, RiskLevel, Optional[str]]] = {
@@ -112,23 +154,38 @@ class WeatherService:
         state_id: Optional[str] = None,
         district_id: Optional[str] = None,
         location_name: Optional[str] = None,
+        clock_fn=None,
     ) -> Optional[WeatherSignal]:
         """
         Fetch live weather conditions and today's min/max forecast from Open-Meteo.
-        Uses a 10-minute in-memory TTL cache keyed on ~11km coordinate grid.
-        Returns None if Open-Meteo is unreachable or returns an empty/invalid payload.
+        Uses a fresh coordinate TTL cache, respects global HTTP 429 cooldowns without
+        bypassing upstream limits, and only falls back to honestly aged prior real
+        observations within configured bounds.
         """
+        global _rate_limited_until
         cache_key = (round(latitude, 1), round(longitude, 1))
-        now = time.monotonic()
+        now = (clock_fn or time.monotonic)()
+        fresh_ttl = max(1, int(settings.OPEN_METEO_CACHE_TTL_SECONDS or _CACHE_TTL_SECONDS))
+        stale_max_age = max(fresh_ttl, int(settings.OPEN_METEO_STALE_FALLBACK_MAX_AGE_SECONDS))
 
         with _cache_lock:
             cached = _weather_cache.get(cache_key)
-            if cached and (now - cached[0]) < _CACHE_TTL_SECONDS:
+            if cached and (now - cached[0]) < fresh_ttl:
                 cached_signal = cached[1].model_copy(deep=True)
                 cached_signal.classification = DataClassification.CACHED_REAL
                 if location_name:
                     cached_signal.location_name = location_name
+                for ev in cached_signal.events:
+                    ev.classification = DataClassification.CACHED_REAL
                 return cached_signal
+
+            cooldown_active = _rate_limited_until is not None and now < _rate_limited_until
+            if cooldown_active:
+                if cached and (now - cached[0]) <= stale_max_age:
+                    return _build_aged_cached_signal(
+                        cached[1], location_name=location_name, suffix_reason="Open-Meteo cooldown active"
+                    )
+                return None
 
         params = {
             "latitude": latitude,
@@ -139,10 +196,64 @@ class WeatherService:
             "timezone": "auto",
         }
 
+        def _fallback_on_failure(reason: str) -> Optional[WeatherSignal]:
+            with _cache_lock:
+                entry = _weather_cache.get(cache_key)
+                if entry and (now - entry[0]) <= stale_max_age:
+                    return _build_aged_cached_signal(
+                        entry[1], location_name=location_name, suffix_reason=reason
+                    )
+            return None
+
         try:
             response = httpx.get(OPEN_METEO_URL, params=params, timeout=4.0)
+            status_code = getattr(response, "status_code", None)
+            if status_code == 429:
+                headers = getattr(response, "headers", None) or {}
+                cooldown = parse_retry_after_seconds(
+                    headers.get("Retry-After") if hasattr(headers, "get") else None,
+                    default_seconds=settings.OPEN_METEO_RATE_LIMIT_COOLDOWN_SECONDS,
+                    max_seconds=settings.OPEN_METEO_RATE_LIMIT_MAX_COOLDOWN_SECONDS,
+                )
+                cooldown = max(5.0, cooldown)
+                with _cache_lock:
+                    _rate_limited_until = now + cooldown
+                logger.warning(
+                    "Open-Meteo returned HTTP 429 for (%.3f, %.3f); applying %.0fs cooldown.",
+                    latitude,
+                    longitude,
+                    cooldown,
+                )
+                return _fallback_on_failure("Open-Meteo HTTP 429 rate limit")
             response.raise_for_status()
             payload = response.json()
+        except httpx.HTTPStatusError as exc:
+            resp = getattr(exc, "response", None)
+            if resp is not None and getattr(resp, "status_code", None) == 429:
+                headers = getattr(resp, "headers", None) or {}
+                cooldown = parse_retry_after_seconds(
+                    headers.get("Retry-After") if hasattr(headers, "get") else None,
+                    default_seconds=settings.OPEN_METEO_RATE_LIMIT_COOLDOWN_SECONDS,
+                    max_seconds=settings.OPEN_METEO_RATE_LIMIT_MAX_COOLDOWN_SECONDS,
+                )
+                cooldown = max(5.0, cooldown)
+                with _cache_lock:
+                    _rate_limited_until = now + cooldown
+                logger.warning(
+                    "Open-Meteo HTTP 429 status error for (%.3f, %.3f); applying %.0fs cooldown.",
+                    latitude,
+                    longitude,
+                    cooldown,
+                )
+                return _fallback_on_failure("Open-Meteo HTTP 429 rate limit")
+            logger.warning(
+                "Open-Meteo live fetch failed for (%.3f, %.3f): %s: %s",
+                latitude,
+                longitude,
+                type(exc).__name__,
+                exc,
+            )
+            return _fallback_on_failure("Open-Meteo temporarily unreachable")
         except Exception as exc:
             logger.warning(
                 "Open-Meteo live fetch failed for (%.3f, %.3f): %s: %s",
@@ -151,18 +262,18 @@ class WeatherService:
                 type(exc).__name__,
                 exc,
             )
-            return None
+            return _fallback_on_failure("Open-Meteo temporarily unreachable")
 
         if not isinstance(payload, dict):
             logger.warning("Open-Meteo returned non-object JSON payload for (%.3f, %.3f).", latitude, longitude)
-            return None
+            return _fallback_on_failure("Open-Meteo returned invalid payload")
 
         current = payload.get("current")
         if not isinstance(current, dict) or (
             current.get("temperature_2m") is None and current.get("weather_code") is None
         ):
             logger.warning("Open-Meteo returned empty or incomplete 'current' payload for (%.3f, %.3f).", latitude, longitude)
-            return None
+            return _fallback_on_failure("Open-Meteo returned incomplete telemetry")
 
         daily = payload.get("daily") or {}
 
@@ -276,6 +387,8 @@ class WeatherService:
         if live is not None:
             return live
 
+        if is_open_meteo_cooldown_active():
+            return _unavailable_weather_signal("Open-Meteo Live Forecast API (Rate-Limited / Unavailable)")
         return _unavailable_weather_signal()
 
     @staticmethod
@@ -373,4 +486,6 @@ class WeatherService:
         if live_signal is not None:
             return live_signal
 
+        if is_open_meteo_cooldown_active():
+            return _unavailable_weather_signal("Open-Meteo Live Forecast API (Rate-Limited / Unavailable)")
         return _unavailable_weather_signal()

@@ -74,7 +74,10 @@ class RiskService:
             factors.append("Non-perishable commodity with flexible holding capability")
 
         # B. Severe Meteorological Alert Severity
-        if weather_signal.impact_level == RiskLevel.CRITICAL:
+        if weather_signal.status == "UNAVAILABLE" or weather_signal.impact_level == RiskLevel.UNAVAILABLE:
+            weather_score = 35.0
+            factors.append("Weather signal unavailable; baseline transit caution applied")
+        elif weather_signal.impact_level == RiskLevel.CRITICAL:
             weather_score = 95.0
             factors.append("Critical severe weather alert in area")
         elif weather_signal.impact_level == RiskLevel.HIGH:

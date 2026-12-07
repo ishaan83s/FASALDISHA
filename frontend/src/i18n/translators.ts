@@ -64,6 +64,7 @@ const RISK_MAP: Record<RiskLevel | string, { en: string; hi: string }> = {
   MODERATE: { en: 'MODERATE RISK', hi: 'मध्यम जोखिम' },
   HIGH: { en: 'HIGH RISK', hi: 'उच्च जोखिम' },
   CRITICAL: { en: 'CRITICAL RISK', hi: 'अत्यधिक जोखिम' },
+  UNAVAILABLE: { en: 'UNAVAILABLE', hi: 'अनुपलब्ध' },
 };
 
 // Known Demand Levels
@@ -307,4 +308,45 @@ export function getLocalizedDecisionReason(
   }
   return rawReason;
 }
+
+export interface WeatherConditionsDictionary {
+  clearSky: string;
+  mainlyClear: string;
+  partlyCloudy: string;
+  overcast: string;
+  fog: string;
+  drizzle: string;
+  rain: string;
+  heavyRain: string;
+  snow: string;
+  showers: string;
+  thunderstorm: string;
+}
+
+/**
+ * Maps WMO weather codes to localized condition labels using the active i18n dictionary.
+ */
+export function translateWeatherCondition(
+  weatherCode: number | null | undefined,
+  fallbackLabel: string | null | undefined,
+  conditions?: WeatherConditionsDictionary | null
+): string {
+  if (typeof weatherCode === 'number' && conditions) {
+    if (weatherCode === 0) return conditions.clearSky;
+    if (weatherCode === 1) return conditions.mainlyClear;
+    if (weatherCode === 2) return conditions.partlyCloudy;
+    if (weatherCode === 3) return conditions.overcast;
+    if (weatherCode === 45 || weatherCode === 48) return conditions.fog;
+    if (weatherCode >= 51 && weatherCode <= 57) return conditions.drizzle;
+    if (weatherCode === 65 || weatherCode === 67 || weatherCode === 82) return conditions.heavyRain;
+    if (weatherCode >= 61 && weatherCode <= 66) return conditions.rain;
+    if ((weatherCode >= 71 && weatherCode <= 77) || weatherCode === 85 || weatherCode === 86) {
+      return conditions.snow;
+    }
+    if (weatherCode >= 80 && weatherCode <= 81) return conditions.showers;
+    if (weatherCode >= 95) return conditions.thunderstorm;
+  }
+  return fallbackLabel || '';
+}
+
 

@@ -166,6 +166,23 @@ export interface TranslationDictionary {
     targetMandi: string;
     kmAway: string;
     grossTransitFormula: string;
+    pauseBackgroundMotion: string;
+    playBackgroundMotion: string;
+    liveModeTag: string;
+    liveModeEyebrow: string;
+    liveModeTitle: string;
+    liveModeTitleNoDistrict: string;
+    liveModeComparableSummary: string;
+    liveModeUncomparedSummary: string;
+    liveModeNoQuotesSummary: string;
+    comparablePriceRangeLabel: string;
+    noComparableGroupValue: string;
+    liveWeatherCardLabel: string;
+    feedFreshnessLabel: string;
+    refreshStatusPrefix: string;
+    perQuintalUnit: string;
+    uncomparedCountNote: string;
+    noReportedQuotesNote: string;
   };
 
   // Forecast Trend Chart (Level 3)
@@ -278,11 +295,31 @@ export interface TranslationDictionary {
     sourcePrefix: string;
     unavailableTitle: string;
     unavailableDesc: string;
+    unavailableStatusBadge: string;
     severeWeatherRoadAlert: string;
     moderateWeatherCaution: string;
     optimalConditions: string;
     noDisruptions: string;
     heavyRainAlert: string;
+    liveSourceLabel: string;
+    loadingLive: string;
+    highLowTemp: string;
+    humidityShort: string;
+    windShort: string;
+    precipShort: string;
+    conditions: {
+      clearSky: string;
+      mainlyClear: string;
+      partlyCloudy: string;
+      overcast: string;
+      fog: string;
+      drizzle: string;
+      rain: string;
+      heavyRain: string;
+      snow: string;
+      showers: string;
+      thunderstorm: string;
+    };
   };
 
   // Why Recommendation Drawer & Reasoning Panel (Level 6)

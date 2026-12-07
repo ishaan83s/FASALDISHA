@@ -4,7 +4,7 @@
  */
 import React from 'react';
 import { AlertTriangle, Shield } from 'lucide-react';
-import type { AnalysisResult } from '../types';
+import type { AnalysisResult, WeatherSignal } from '../types';
 import { LocationContextBar } from '../components/LocationContextBar';
 import { LivePriceComparisonCard } from '../components/LivePriceComparisonCard';
 import { DecisionHeroCard } from '../components/DecisionHeroCard';
@@ -14,6 +14,7 @@ import { MandiLocationRadarMap } from '../components/MandiLocationRadarMap';
 import { AnalysisConfidenceCard } from '../components/AnalysisConfidenceCard';
 import { WeatherImpactCard } from '../components/WeatherImpactCard';
 import { WhyRecommendationDrawer } from '../components/WhyRecommendationDrawer';
+import { UNAVAILABLE_WEATHER_FALLBACK, useLiveWeather } from '../hooks/useLiveWeather';
 import { useLanguage } from '../i18n';
 
 interface ResultsDashboardPageProps {
@@ -29,6 +30,19 @@ export const ResultsDashboardPage: React.FC<ResultsDashboardPageProps> = ({
   const isDemoMode = Boolean(result.demoMode);
   const topMandi = result.nearbyMandis[0];
   const recommendedMandiId = result.decision.recommendedMandi?.mandiId || topMandi?.mandi.mandiId;
+
+  // Single shared dashboard-level weather state: reuses verified Open-Meteo telemetry
+  // from /analysis/run in normal mode, or fetches once in demo mode without affecting demo risk.
+  const { liveWeather, isLoading: isLoadingWeather } = useLiveWeather(
+    result.farmerContext,
+    result.weather
+  );
+
+  const sharedLiveWeather: WeatherSignal =
+    liveWeather ??
+    (result.weather && result.weather.classification !== 'SEEDED'
+      ? result.weather
+      : UNAVAILABLE_WEATHER_FALLBACK);
 
   return (
     <div className="max-w-6xl mx-auto space-y-6">
@@ -47,42 +61,71 @@ export const ResultsDashboardPage: React.FC<ResultsDashboardPageProps> = ({
       )}
 
       {/* 1. Location / Mandi Context Header */}
-      <LocationContextBar
-        result={result}
-        onModifySearch={onModifySearch}
-      />
+      <LocationContextBar result={result} onModifySearch={onModifySearch} />
 
-      {/* 1b. Reported Spot Price Comparison (Always shown with availability & freshness state) */}
-      <LivePriceComparisonCard comparison={result.livePriceComparison} />
-
-      {/* Explicit Mode Boundary Note in Normal Farmer Flow (demoMode=false) */}
+      {/* Normal Farmer Flow (demoMode=false): Regional Hero Overview + Live Prices + Independent Weather */}
       {!isDemoMode && (
-        <div
-          role="status"
-          data-testid="live-mode-boundary-notice"
-          className="flex items-start gap-3 p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 text-xs text-slate-700 dark:text-slate-300"
-        >
-          <Shield className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0 mt-0.5" />
-          <div className="space-y-0.5">
-            <p className="font-bold text-slate-900 dark:text-slate-100">
-              {t('decisionHero.liveModeBoundaryTitle')}
-            </p>
-            <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
-              {t('decisionHero.liveModeBoundaryDesc')}
-            </p>
+        <>
+          <DecisionHeroCard
+            decision={result.decision}
+            forecast={result.forecast}
+            topMandi={topMandi}
+            commodityName={result.commodity.commodityName}
+            farmerContext={result.farmerContext}
+            weather={sharedLiveWeather}
+            demoMode={false}
+            livePriceComparison={result.livePriceComparison}
+          />
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-8 space-y-5">
+              <LivePriceComparisonCard comparison={result.livePriceComparison} />
+
+              <div
+                role="status"
+                data-testid="live-mode-boundary-notice"
+                className="flex items-start gap-3 p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 text-xs text-slate-700 dark:text-slate-300"
+              >
+                <Shield className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0 mt-0.5" />
+                <div className="space-y-0.5">
+                  <p className="font-bold text-slate-900 dark:text-slate-100">
+                    {t('decisionHero.liveModeBoundaryTitle')}
+                  </p>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                    {t('decisionHero.liveModeBoundaryDesc')}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="lg:col-span-4">
+              <WeatherImpactCard
+                weather={sharedLiveWeather}
+                commodityName={result.commodity.commodityName}
+                farmerContext={result.farmerContext}
+                sharedLiveWeather={sharedLiveWeather}
+                isLoadingWeather={isLoadingWeather}
+              />
+            </div>
           </div>
-        </div>
+        </>
       )}
 
       {/* Legacy Recommendation Pipeline (Strictly gated behind explicit demoMode=true) */}
       {isDemoMode && (
         <>
+          <LivePriceComparisonCard comparison={result.livePriceComparison} />
+
           {/* 2. Primary Decision & Profit Hero Card (Level 1 & 2: Focal Point) */}
           <DecisionHeroCard
             decision={result.decision}
             forecast={result.forecast}
             topMandi={topMandi}
             commodityName={result.commodity.commodityName}
+            farmerContext={result.farmerContext}
+            weather={sharedLiveWeather}
+            demoMode={true}
+            livePriceComparison={result.livePriceComparison}
           />
 
           {/* 3. Expected Day 1 -> Day 7 Price Trend (Level 3) */}
@@ -124,8 +167,11 @@ export const ResultsDashboardPage: React.FC<ResultsDashboardPageProps> = ({
 
               {/* Contextual Weather Impact */}
               <WeatherImpactCard
-                weather={result.weather}
+                weather={sharedLiveWeather}
                 commodityName={result.commodity.commodityName}
+                farmerContext={result.farmerContext}
+                sharedLiveWeather={sharedLiveWeather}
+                isLoadingWeather={isLoadingWeather}
               />
             </div>
           </div>

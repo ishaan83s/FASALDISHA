@@ -125,6 +125,7 @@ class AnalysisService:
             state_id=request.state_id,
             district_id=request.district_id,
             db=db,
+            demo_mode=demo_mode,
         )
 
         # Step 3b: Strict Live Spot Price Comparison (excludes seeded demo rows & hardcoded fallback)
@@ -178,6 +179,7 @@ class AnalysisService:
                     state_id=mandi_model.state_id,
                     district_id=mandi_model.district_id,
                     db=db,
+                    demo_mode=demo_mode,
                 )
                 risk_score, risk_lvl, _ = RiskService.calculate_mandi_risk(
                     weather_signal=mandi_weather,

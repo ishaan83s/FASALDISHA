@@ -10,6 +10,7 @@ import type {
   AnalysisRequest,
   AnalysisResult,
   APIEnvelope,
+  WeatherSignal,
 } from '../types';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
@@ -81,5 +82,23 @@ export const apiClient = {
       `${API_BASE_URL}/geography/resolve-location?latitude=${encodeURIComponent(latitude)}&longitude=${encodeURIComponent(longitude)}`
     );
     return handleResponse<ResolvedLocation>(res);
+  },
+
+  async getLiveWeather(
+    latitude: number,
+    longitude: number,
+    stateId?: string,
+    districtId?: string,
+    locationName?: string
+  ): Promise<WeatherSignal> {
+    const params = new URLSearchParams({
+      latitude: String(latitude),
+      longitude: String(longitude),
+    });
+    if (stateId) params.append('stateId', stateId);
+    if (districtId) params.append('districtId', districtId);
+    if (locationName) params.append('locationName', locationName);
+    const res = await fetch(`${API_BASE_URL}/weather/live?${params.toString()}`);
+    return handleResponse<WeatherSignal>(res);
   },
 };

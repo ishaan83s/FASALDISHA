@@ -58,6 +58,7 @@ class RiskLevel(str, Enum):
     MODERATE = "MODERATE"
     HIGH = "HIGH"
     CRITICAL = "CRITICAL"
+    UNAVAILABLE = "UNAVAILABLE"
 
 
 class DemandLevel(str, Enum):

@@ -437,6 +437,8 @@ function assertLiveDashboard(html) {
     'APMC Pimpri Sub-Market, Pune',
     '2026-12-06',
     'AGMARKNET / data.gov.in',
+    'data-region="maharashtra"',
+    '₹2,800 – ₹3,100/q',
   ]) {
     assert(html.includes(required), `Two-comparable dashboard missing required text: ${required}`);
   }
@@ -538,8 +540,128 @@ try {
   });
   assertDemoDashboard(demoHtml);
 
+  // 7. Live Open-Meteo weather telemetry renders independently in Normal Mode
+  const liveWithOpenMeteo = {
+    ...payloads.liveResult,
+    weather: {
+      status: 'ACTIVE',
+      impactLevel: 'LOW',
+      events: [],
+      classification: 'REAL',
+      sourceLabel: 'Open-Meteo Live Forecast API',
+      temperatureC: 29.4,
+      tempMaxC: 31.0,
+      tempMinC: 18.2,
+      weatherCode: 0,
+      conditionLabel: 'Clear Sky',
+      humidityPercent: 34,
+      windSpeedKmh: 6.5,
+      precipitationMm: 0,
+      isDay: true,
+    },
+  };
+  const liveWeatherHtml = renderPage(ResultsDashboardPage, {
+    result: liveWithOpenMeteo,
+    onModifySearch: () => {},
+  });
+  assert(liveWeatherHtml.includes('29°'), 'Normal mode should display live Open-Meteo temperature');
+  assert(
+    liveWeatherHtml.includes('Open-Meteo Live Forecast'),
+    'Normal mode should display Open-Meteo provenance'
+  );
+  assert(
+    liveWeatherHtml.includes('data-weather="sunny"'),
+    'Regional hero should reflect live Open-Meteo sunny weather'
+  );
+  assertNoLegacyCards(liveWeatherHtml, 'Live weather normal dashboard');
+
+  // 8. Explicit UNAVAILABLE weather renders neutral visual state without fabricating sunny/cloudy risk
+  const unavailableWeatherResult = {
+    ...payloads.liveResult,
+    weather: {
+      status: 'UNAVAILABLE',
+      impactLevel: 'UNAVAILABLE',
+      events: [],
+      classification: 'UNAVAILABLE',
+      sourceLabel: 'Open-Meteo Live Forecast API (Unavailable)',
+    },
+  };
+  const unavailableWeatherHtml = renderPage(ResultsDashboardPage, {
+    result: unavailableWeatherResult,
+    onModifySearch: () => {},
+  });
+  assert(
+    unavailableWeatherHtml.includes('data-weather="unavailable"'),
+    'Unavailable weather must render neutral data-weather="unavailable" state'
+  );
+  assert(
+    unavailableWeatherHtml.includes('WEATHER UNAVAILABLE'),
+    'Weather card must display WEATHER UNAVAILABLE badge'
+  );
+  assert(
+    !unavailableWeatherHtml.includes('CLEAR TRANSIT CONDITIONS'),
+    'Unavailable weather must never claim CLEAR TRANSIT CONDITIONS'
+  );
+
+  // 9. Hindi language rendering in Normal Mode (including translated units & weather conditions)
+  const { LanguageContext } = await server.ssrLoadModule('/src/i18n/context.ts');
+  const { hi } = await server.ssrLoadModule('/src/i18n/locales/hi.ts');
+  const translators = await server.ssrLoadModule('/src/i18n/translators.ts');
+  const hiValue = {
+    language: 'hi',
+    setLanguage: () => {},
+    toggleLanguage: () => {},
+    dict: hi,
+    t: (keyPath, params) => {
+      const parts = keyPath.split('.');
+      let val = hi;
+      for (const p of parts) val = val?.[p];
+      if (typeof val !== 'string') return keyPath;
+      return params
+        ? Object.entries(params).reduce((acc, [k, v]) => acc.replace(`{${k}}`, String(v)), val)
+        : val;
+    },
+    translateCrop: (c) => translators.translateCrop(c, 'hi'),
+    translateCategory: (c) => translators.translateCategory(c, 'hi'),
+    translatePerishability: (p) => translators.translatePerishability(p, 'hi'),
+    translateRiskLevel: (r) => translators.translateRiskLevel(r, 'hi'),
+    translateDemand: (d) => translators.translateDemand(d, 'hi'),
+    translateClassification: (c) => translators.translateClassification(c, 'hi'),
+    translateState: (s) => translators.translateState(s, 'hi'),
+    translateDistrict: (d) => translators.translateDistrict(d, 'hi'),
+    translateTopFactor: (f) => translators.translateTopFactor(f, 'hi'),
+    getLocalizedDecisionTitle: (...args) => translators.getLocalizedDecisionTitle(...args, 'hi'),
+    getLocalizedDecisionReason: (...args) => translators.getLocalizedDecisionReason(...args, 'hi'),
+  };
+  const hiHtml = renderToStaticMarkup(
+    React.createElement(
+      LanguageContext.Provider,
+      { value: hiValue },
+      React.createElement(ResultsDashboardPage, {
+        result: { ...liveWithOpenMeteo, weather: unavailableWeatherResult.weather },
+        onModifySearch: () => {},
+      })
+    )
+  );
+  assert(hiHtml.includes('रिपोर्टेड मंडी भाव मोड'), 'Hindi normal-mode tag missing');
+  assert(hiHtml.includes('मौसम संकेत अनुपलब्ध'), 'Hindi unavailable weather title missing');
+  assert(hiHtml.includes('₹/क्विंटल'), 'Hindi translated unit ₹/क्विंटल missing');
+  assert(hiHtml.includes('₹2,800 – ₹3,100/क्विंटल'), 'Hindi comparable range unit missing');
+
+  const hiLiveWeatherHtml = renderToStaticMarkup(
+    React.createElement(
+      LanguageContext.Provider,
+      { value: hiValue },
+      React.createElement(ResultsDashboardPage, {
+        result: liveWithOpenMeteo,
+        onModifySearch: () => {},
+      })
+    )
+  );
+  assert(hiLiveWeatherHtml.includes('साफ़ आसमान'), 'Hindi translated weather condition missing');
+
   console.log(
-    'FRONTEND DASHBOARD & FORM TESTS PASSED (Empty Cache, One Stale, One Current, Two Comparable, Demo Mode).'
+    'FRONTEND DASHBOARD & FORM TESTS PASSED (Empty Cache, One Stale, One Current, Two Comparable, Demo Mode, Live Weather, Unavailable Weather, Hindi).'
   );
 } finally {
   await server.close();

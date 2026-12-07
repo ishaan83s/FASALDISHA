@@ -40,7 +40,7 @@ export const WeatherAlert: React.FC<WeatherAlertProps> = ({ weather }) => {
     >
       <div className="mt-0.5 flex-shrink-0">
         {isSevere ? (
-          <AlertTriangle className="w-5 h-5 text-rose-600 dark:text-rose-400 animate-bounce" />
+          <AlertTriangle className="w-5 h-5 text-rose-600 dark:text-rose-400 animate-bounce motion-reduce:animate-none" />
         ) : isModerate ? (
           <CloudRain className="w-5 h-5 text-amber-600 dark:text-amber-400" />
         ) : (

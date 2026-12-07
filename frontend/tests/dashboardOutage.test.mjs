@@ -753,6 +753,7 @@ try {
       humidityPercent: 34,
       windSpeedKmh: 6.5,
       precipitationMm: 0,
+      observedAt: '2026-12-08T01:00',
       isDay: true,
     },
   };
@@ -761,6 +762,14 @@ try {
     onModifySearch: () => {},
   });
   assert(liveWeatherHtml.includes('29°'), 'Normal mode should display live Open-Meteo temperature');
+  assert(
+    liveWeatherHtml.includes('Observed: 2026-12-08T01:00'),
+    'Weather card should display observedAt timestamp when telemetry is present'
+  );
+  assert(
+    liveWeatherHtml.includes('Point forecast only (not precipitation radar)'),
+    'Weather card should clarify Open-Meteo telemetry is point forecast, not live radar'
+  );
   assert(
     liveWeatherHtml.includes('Open-Meteo Live Forecast'),
     'Normal mode should display Open-Meteo provenance'
@@ -782,8 +791,8 @@ try {
     'Weather card must not claim Safe road transit from point Open-Meteo data'
   );
   assert(
-    !liveWeatherHtml.includes('weather radar'),
-    'Weather card must not claim weather radar'
+    !liveWeatherHtml.includes('Regional weather radar'),
+    'Weather card must not claim Regional weather radar'
   );
   assertNoLegacyCards(liveWeatherHtml, 'Live weather normal dashboard', true);
 
@@ -899,6 +908,14 @@ try {
     )
   );
   assert(hiLiveWeatherHtml.includes('साफ़ आसमान'), 'Hindi translated weather condition missing');
+  assert(
+    hiLiveWeatherHtml.includes('मंडी दूरी एवं शुद्ध लाभ स्कैन'),
+    'Hindi spatial proximity scan title missing in Normal Mode'
+  );
+  assert(
+    hiLiveWeatherHtml.includes('सजावटी दूरी स्कैन • लाइव मौसम रडार नहीं'),
+    'Hindi decorative vs radar disclosure missing'
+  );
 
   // 11. Nationwide GeographySelector coverage boundary (verified expanded states vs NOT_MAPPED_IN_CATALOG)
   const { GeographySelector } = await server.ssrLoadModule('/src/components/GeographySelector.tsx');
@@ -1082,8 +1099,39 @@ try {
     'WeatherAlert must not claim Optimal Weather & Transit or no transit disruptions'
   );
 
+  // 14. Restored Normal Mode Spatial Proximity Scan (`MandiLocationRadarMap`), Timing pill & accessibility
+  assert(
+    liveWeatherHtml.includes('Market Distance &amp; Net-Return Scan'),
+    'Normal Mode must render restored Market Distance & Net-Return Scan panel'
+  );
+  assert(
+    liveWeatherHtml.includes('Decorative Spatial Scan • Not Live Weather Radar'),
+    'Spatial scan panel must explicitly state it is decorative and not live weather radar'
+  );
+  assert(
+    liveWeatherHtml.includes('motion-reduce:animate-none'),
+    'Spatial scan sweep must respect reduced motion'
+  );
+  assert(
+    liveWeatherHtml.includes('7d Timing: Withheld'),
+    'LocationContextBar must show 7d Timing: Withheld in Normal Mode'
+  );
+  assert(
+    !liveWeatherHtml.includes('Best Day:'),
+    'LocationContextBar must never render Best Day in Normal Mode'
+  );
+  assert(
+    outageHtml.includes('No quote reported') ||
+      outageHtml.includes('No verified markets found within'),
+    'Empty/outage dashboard must keep spatial scan honest without fake prices'
+  );
+  assert(
+    formHtml.includes('Ahmedabad Onion') && formHtml.includes('300 km'),
+    'Form selector must preserve Preset D Ahmedabad Onion 300 km scenario'
+  );
+
   console.log(
-    'FRONTEND DASHBOARD & FORM TESTS PASSED (Empty Cache, One Stale, One Current, Two Comparable, Demo Mode, Live Weather, Unavailable Weather, Hindi, Nationwide Coverage, Mobile/Unit Disclosures, Point Weather & Fractional INR).'
+    'FRONTEND DASHBOARD & FORM TESTS PASSED (Empty Cache, One Stale, One Current, Two Comparable, Demo Mode, Live Weather, Unavailable Weather, Hindi, Nationwide Coverage, Mobile/Unit Disclosures, Point Weather, Fractional INR & Spatial Scan).'
   );
   }
 } finally {

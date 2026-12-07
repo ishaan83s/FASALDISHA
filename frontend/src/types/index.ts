@@ -252,6 +252,8 @@ export interface LivePriceObservation {
   mandiName: string;
   districtId: string;
   stateId: string;
+  latitude?: number | null;
+  longitude?: number | null;
   distanceKm: number;
   providerMarketName?: string | null;
   providerMarketId?: string | null;
@@ -327,6 +329,8 @@ export interface MarketNetOption {
   mandiName: string;
   districtId: string;
   stateId: string;
+  latitude?: number | null;
+  longitude?: number | null;
   providerMarketName?: string | null;
   providerMarketId?: string | null;
   distanceKm: number;

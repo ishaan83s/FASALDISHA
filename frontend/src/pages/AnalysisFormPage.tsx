@@ -407,22 +407,23 @@ export const AnalysisFormPage: React.FC<AnalysisFormPageProps> = ({
           <div className="pt-2">
             <div className="flex items-center justify-between mb-1.5">
               <label className="text-xs font-bold uppercase tracking-wider text-agri-700 dark:text-agri-400 flex items-center gap-1.5">
-                <Compass className="w-4 h-4 text-agri-600 dark:text-agri-400" />
+                <Compass className="w-4 h-4 text-agri-600 dark:text-agri-400" aria-hidden="true" />
                 <span>{t('form.step4Title', { radius: radiusKm })}</span>
               </label>
-              <span className="text-[11px] text-slate-400">{t('form.maxRadiusNote')}</span>
+              <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">{t('form.maxRadiusNote')}</span>
             </div>
 
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2" role="group" aria-label={t('form.step4Title', { radius: radiusKm })}>
               {RADIUS_OPTIONS.map((r) => (
                 <button
                   key={r}
                   type="button"
+                  aria-pressed={radiusKm === r}
                   onClick={() => setRadiusKm(r)}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-bold transition duration-150 cursor-pointer shadow-2xs ${
+                  className={`px-3.5 py-2 rounded-xl text-xs font-bold transition duration-150 cursor-pointer shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-agri-500 ${
                     radiusKm === r
                       ? 'bg-agri-700 text-white shadow-sm ring-1 ring-agri-700'
-                      : 'bg-earth-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-earth-200 dark:hover:bg-slate-700'
+                      : 'bg-earth-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 hover:bg-earth-200 dark:hover:bg-slate-700'
                   }`}
                 >
                   {r} {t('form.kmUnit')}

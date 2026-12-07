@@ -105,7 +105,15 @@ export const ResultsDashboardPage: React.FC<ResultsDashboardPageProps> = ({
               </div>
             </div>
 
-            <div className="lg:col-span-4">
+            <div className="lg:col-span-4 space-y-5">
+              <MandiLocationRadarMap
+                farmerContext={result.farmerContext}
+                liveMarketDecision={result.liveMarketDecision}
+                livePriceComparison={result.livePriceComparison}
+                recommendedMandiId={result.liveMarketDecision?.bestMarket?.mandiId || recommendedMandiId}
+                demoMode={false}
+              />
+
               <WeatherImpactCard
                 weather={sharedLiveWeather}
                 commodityName={result.commodity.commodityName}
@@ -162,6 +170,7 @@ export const ResultsDashboardPage: React.FC<ResultsDashboardPageProps> = ({
                 farmerContext={result.farmerContext}
                 candidates={result.nearbyMandis}
                 recommendedMandiId={recommendedMandiId}
+                demoMode={true}
               />
 
               {/* Confidence of Our Analysis (As sketched in bottom-right of Wireframe) */}

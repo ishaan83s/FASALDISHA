@@ -1,3 +1,5 @@
+> Current release preparation update (December 8 IST): authenticated Preview retrieval now imports 24 Maharashtra, 16 Gujarat and 11 Rajasthan quotes (see local sanitized report for authoritative counts). Pune Onion and Kota Wheat decisions passed the live CLI. Gujarat Cotton is correctly non-comparable; Ahmedabad Onion at explicit 300 km independently works with Vasana/Surat, including actual local UI verification. The showcase preset and 300 km control now expose that exact scenario. See SHOWCASE_RUNBOOK.md for current instructions; older checkpoint tables below describe historical verification boundaries. Production remains legacy c77071c; only the feature branch/Preview was pushed/deployed with owner approval. No production changes are authorized by this document.
+
 # FasalDisha Continuation Checkpoint Status
 
 > **Active Branch:** `feature/decision-engine-continuation`  

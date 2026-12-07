@@ -97,9 +97,9 @@ export const hi: TranslationDictionary = {
       kotaWheatTitle: 'परिदृश्य C: कोटा गेहूं',
       kotaWheatDesc: 'कोटा व बूंदी क्षेत्र की गेहूं मंडियों के स्पॉट भाव की तुलना',
       kotaWheatBadge: 'अनाज क्लस्टर',
-      ahmedabadCottonTitle: 'परिदृश्य D: अहमदाबाद कपास',
-      ahmedabadCottonDesc: 'जिले की सीमा के पार कपास मंडियों की तुलना',
-      ahmedabadCottonBadge: 'अंतर-जिला तुलना',
+      ahmedabadOnionTitle: 'परिदृश्य D: अहमदाबाद प्याज',
+      ahmedabadOnionDesc: '300 किमी के दायरे में अहमदाबाद और सूरत के प्याज भावों की तुलना',
+      ahmedabadOnionBadge: 'अंतर-जिला तुलना',
     },
   },
 

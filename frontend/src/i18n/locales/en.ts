@@ -97,9 +97,9 @@ export const en: TranslationDictionary = {
       kotaWheatTitle: 'Scenario C: Kota Wheat',
       kotaWheatDesc: 'Compare wheat spot markets around Kota & Bundi',
       kotaWheatBadge: 'Grain Cluster',
-      ahmedabadCottonTitle: 'Scenario D: Ahmedabad Cotton',
-      ahmedabadCottonDesc: 'Compare cotton markets across district boundaries',
-      ahmedabadCottonBadge: 'Cross-District',
+      ahmedabadOnionTitle: 'Scenario D: Ahmedabad Onion',
+      ahmedabadOnionDesc: 'Compare Ahmedabad and Surat onion quotes within 300 km',
+      ahmedabadOnionBadge: 'Cross-District',
     },
   },
 

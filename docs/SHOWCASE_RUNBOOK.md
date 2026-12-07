@@ -1,58 +1,40 @@
-# FasalDisha Showcase Runbook (Before 7:30 AM / 9:30 AM IST Presentation)
+# Showcase and controlled release runbook
 
-> **Scope & Verification Boundary:**  
-> - **LIVE Production (`c77071c`):** Intentionally kept untouched by owner for display stability. Do **not** present local continuation features as deployed to production until promoted separately.  
-> - **Local Continuation Branch (`feature/decision-engine-continuation`):**  
->   - **LIVE-VERIFIED:** Dec 7 Pune Onion & Tomato quote ingestion (`6e1ce52` prior audit) + live local Open-Meteo weather fetches.  
->   - **FIXTURE-TESTED:** Three-state (`Maharashtra`, `Gujarat`, `Rajasthan`) and expanded-state Best-Supported-Market-Now decision math, negative proceeds, tie-breaks, omitted-unit disclosures, dated-cache fallbacks, and EN/HI mobile UI.  
->   - **BLOCKED FOR LIVE AGMARKNET OUTSIDE PUNE:** Standalone production Mumbai relay (`6e1ce52`) stays Pune-only until an isolated **Vercel `bom1` Preview** of `relay/api/agmarknet-relay.js` is authorized/deployed and run against `backend/scripts/verify_three_state_live.py --prompt-token`.
+Production frontend/backend intentionally remain at `c77071c2583e106a4554725ee4f501008707cf19`. Main is `6e1ce52`; this branch is not a production release. Local testing uses a separate SQLite database and protected Mumbai relay Preview at `434cb1a`.
 
----
+## Verified scenarios — December 8 IST
 
-## 1. Supported vs. Explicitly Gated Capabilities
+Keep Legacy Seeded Demo Mode OFF. Reports are dated December 7. These selected scenarios do not establish coverage for every city or crop.
 
-| Capability | Normal Mode (`demoMode=false`, Default) | Explicit Demo Mode (`demoMode=true`) |
-|---|---|---|
-| **Best Supported Market Now** | **Active** when `>= 2` comparable `REAL`/`CACHED_REAL` quotes match crop, variety, grade, `INR/quintal`, and date window. Ranks by **Estimated Net Proceeds** (`est. gross - est. straight-line transport - entered handling charges`). | Legacy August 2026 seeded ranking (`SEEDED` prices + `SYNTHETIC` buyers) under explicit yellow Demo Banner. |
-| **Omitted Upstream Unit Disclosure** | Explicitly discloses `"UPSTREAM_OMITTED_CONVENTION"` when upstream AGMARKNET omits unit tags and enforces per-commodity wholesale quintal bounds (`₹100` veg / `₹500` wheat / `₹1,000` cotton, soybean, mustard). | Demo baseline fixture. |
-| **Transport & Distance Labels** | Editable `transportRatePerQuintalPerKm` (default `₹2.5/q/km`) + optional `otherCostPerQuintal` (default `₹0/q`). Distances explicitly labeled **straight-line Haversine** (estimates only, not actual road routes/tolls). | Uses `transportRatePerQuintalPerKm` against seeded baselines. |
-| **Live Weather** | **Active** via `GET /weather/live` & Open-Meteo (`REAL`/`CACHED_REAL`), or explicit neutral `UNAVAILABLE` UI if offline. | Deterministic August 2026 Pune heavy-rain fixture for risk-override proof. |
-| **Catalog Boundary Clarity** | Separates `VERIFIED_MANDI_CATALOG` states from `NOT_MAPPED_IN_CATALOG` states (explicitly notes our app lacks verified mandi mappings without falsely claiming upstream AGMARKNET has no data). | Legacy demo scope. |
-| **7-Day Price Forecast & Buyer Confidence** | **Withheld (`UNAVAILABLE`)** — `decisionConfidence = 0.0`; ML model was trained on synthetic 2025 sine waves (`certified = false`) without validated real multi-day history (`15+` days is an implementation minimum, not proof of accuracy). | Enabled only for explicit legacy Demo inspection. |
+- Pune Onion: preset A, 25 quintals, 120 km; comparable Local/Local quotes from Gultekdi, Pimpri and Moshi. Pimpri wins under the displayed cost assumption. The authenticated CLI also verified 20 quintals/100 km, estimated net ₹75,353.
+- Kota Wheat: preset C, 50 quintals, 100 km; comparable Other/Local quotes from Dei, Ramganjmandi and Atru. Ramganjmandi wins, estimated net ₹135,455 in the authenticated CLI.
+- Ahmedabad Onion: preset D, 20 quintals, explicitly 300 km; Other/FAQ quotes from Vasana (₹2,850/q) and Surat (₹2,750/q). At 23.0225/72.5714, Vasana gives estimated net ₹56,831.40 versus Surat ₹44,615. Surat is about 207.7 km straight-line; do not imply both markets are local. Independently verified from downloaded authentic records and through the local UI. Different coordinates change transport costs.
 
----
+Ahmedabad/Rajkot Cotton correctly withhold comparison because varieties/grades differ. Do not merge incompatible lots or weaken the two-market rule. Nashik Tomato is not an accepted live showcase example.
 
-## 2. Three-State Showcase Scenarios (Normal Mode — `demoMode=false`)
+Local, uncommitted evidence: `/private/tmp/fasaldisha-three-state-preview-result.json` records authenticated imports, auth/input tests and analyses; `/private/tmp/fasaldisha-gujarat-onion-live-analysis.json` records the additional Gujarat analysis using a copy of those authentic records. `/private/tmp/fasaldisha-full-preview-state.json` identifies the running isolated DB/processes. No secrets are saved in these reports.
 
-1. **Maharashtra — Pune Onion *(LIVE-VERIFIED on Preview `434cb1a` `bom1` + Fixture Suite)*:**
-   - Comparable `Local / Local` quotes across `APMC Pune (Gultekdi)` (`₹2,850`), `APMC Pimpri Sub-Market, Pune` (`₹3,800`), and `APMC Moshi Sub-Market, Pune` (`₹2,650`, 2026-12-07) -> Best Supported Market `APMC Pimpri Sub-Market, Pune` (`₹75,353` net), Open-Meteo `REAL` (`Clear Sky`, `21.3°C`).
-   - High user-entered transport (`₹120/q/km`) + handling (`₹50/q`) shifts best supported market back to closest comparable yard (**Gultekdi**).
-2. **Gujarat — Ahmedabad Cotton OR Rajkot Cotton *(Catalog/Parser Fixed; Pending Next Live Credential Run)*:**
-   - State `Gujarat` (`data-region="gujarat"`): Primary scenario uses `Ahmedabad / Cotton` (`Viramgam APMC`, `Dhandhuka APMC`, cross-boundary `Kadi(Kadi cotton Yard) APMC`); documented alternative hub inside catalog uses `Rajkot / Cotton` (`Rajkot APMC`, `Gondal APMC`, `Jetpur(Dist.Rajkot) APMC`, `JASDAN APMC`, `Dhoraji APMC`).
-   - Distinct yards (`Vasana` Onion/Veg vs `Jamalpur`; `Kadi Cotton Yard` vs `APMC Kadi`) remain strictly separate.
-3. **Rajasthan — Kota Wheat & Missing-Data Guard *(Catalog/Parser Fixed; Pending Next Live Credential Run)*:**
-   - State `Rajasthan`, District `Kota` / `Bundi` / `Baran`, Commodity `Wheat`, Radius `100 km` (`Kota APMC`, `Ramganjmandi APMC`, `Bundi APMC`, `Keshoraipatan APMC`, `Dei APMC`, `Atru APMC`).
-   - Switching to single-quote / uncomparable `Mustard` demonstrates refusal to fabricate multi-market advice or fall back to seeded August 2026 prices.
+## Demonstration
 
----
+Open `http://127.0.0.1:5173`; API is `http://127.0.0.1:8001`. Automatic price refresh is disabled on this local server and no relay credentials persist in it. Prices retain their original dates and age normally; weather is fetched separately.
 
-## 3. Isolated Local Preview & Connectivity Outage Procedure
+Show crop, variety/grade, date and source, then gross proceeds minus estimated transport and entered handling charges. Haversine distances are straight-line estimates, not road routes. ₹2.5/q/km is editable. Upstream units were omitted: ₹/quintal is a disclosed convention, not proven by numeric floors. Point weather cannot establish road safety. ML timing remains disabled: training history is synthetic and the loaded encoder has a 1.9.0-to-1.9.1 compatibility warning.
 
-1. **Start Isolated Local Backend & Frontend (Never Uses Workspace `fasal_disha.db`):**
-   ```bash
-   # Populate temp DB using hidden relay token (if owner runs preview relay)
-   cd backend
-   PYTHONPATH=. .venv/bin/python3.14 scripts/verify_three_state_live.py \
-     --db /tmp/fasaldisha_three_state_live.db \
-     --relay-url "https://<preview-relay-host>/api/agmarknet-relay" \
-     --prompt-token
+## Coordinated production release — owner approval required
 
-   # Launch isolated API + UI preview
-   DATABASE_URL=sqlite:////tmp/fasaldisha_three_state_live.db PYTHONPATH=. .venv/bin/uvicorn app.main:app --port 8001
-   # In a second terminal:
-   cd frontend && VITE_API_URL=http://127.0.0.1:8001 npm run dev -- --port 5173
-   ```
-2. **If Live AGMARKNET Feed Fails / Times Out:**
-   - Do **not** delete `/tmp/fasaldisha_three_state_live.db`. Preserved prior real quotes render with original `reportedDate`, `CACHED_REAL` / `DATED_LAST_KNOWN`, amber dated-cache warning banners on both `DecisionHeroCard` and `LiveMarketDecisionCard`, and sanitized outage banner on `LivePriceComparisonCard`.
-3. **If Open-Meteo Is Offline:**
-   - Weather UI switches to neutral `WEATHER UNAVAILABLE` (`data-weather="unavailable"`) and adds a route-risk limitation bullet while keeping comparable net-proceeds market ranking active.
+1. Approve the final PR SHA and release window. Inspect auto-deploy before merging: main updates can deploy both Vercel projects automatically; Render auto-deploy was disabled for the rollback. Do not merge and assume production stays frozen.
+2. Record current frontend/backend/relay deployment IDs and configuration metadata; back up the actual production DB. Verify schema compatibility and persistent storage. Code rollback does not undo DB/config changes.
+3. Build from the approved SHA. Frontend uses the production Render API URL. Relay root is `relay`, region `bom1`. Keep secrets server-side and verify production token pairing privately. Production relay URL is `https://fasaldisha-agmarknet-relay.vercel.app/api/agmarknet-relay`, never the protected Preview URL.
+4. Deploy the expanded relay first. Verify missing/invalid auth 401, malformed input 400, authenticated state/crop queries and safe errors. Current production relay still uses the old Pune pilot.
+5. Deploy Render at the approved SHA using its existing build/start configuration. Verify migrations, health and bounded live imports; confirm original dates, unit disclosures, all three scenarios and unavailable/mismatched-quote handling before frontend promotion. Never copy the local evidence DB into production.
+6. Promote the matching frontend after backend acceptance. Repeat actual form tests for the three examples, EN/HI and a narrow screen. Verify stale-data/weather-outage behavior and record released IDs.
+
+## Rollback
+
+Known legacy frontend deployment: `53nFzUW2JDNyY6bwsRDUkFyXxgFJ`, source `c77071c`. Render legacy deployment: `dep-dcbh1vek1f9s73cdhc00`, same source. Confirm these deployments still exist immediately before release; retention is not guaranteed.
+
+Restore the legacy frontend deployment and explicitly deploy Render commit `c77071c2583e106a4554725ee4f501008707cf19` while retaining current secrets/config. Avoid historical rollback actions that silently restore old environment variables. DB restoration requires a reviewed recovery plan; never delete current data automatically. Roll back the relay separately to its prior `6e1ce52` deployment only if needed. Verify health, frontend/API compatibility and the expected legacy analysis. Describe restored seeded/demo behavior honestly. Preserve the feature branch and all ongoing work.
+
+## Final release preparation checks
+
+Frontend lint, SSR checks and production build passed. Relay: 42 passed. Backend: 82 passed with isolated file-backed SQLite (7 known warnings). An initial in-memory SQLite invocation failed with missing tables across app/test connections; corrected file-backed invocation passed. No production database was involved.

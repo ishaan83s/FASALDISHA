@@ -108,9 +108,9 @@ export interface TranslationDictionary {
       kotaWheatTitle: string;
       kotaWheatDesc: string;
       kotaWheatBadge: string;
-      ahmedabadCottonTitle: string;
-      ahmedabadCottonDesc: string;
-      ahmedabadCottonBadge: string;
+      ahmedabadOnionTitle: string;
+      ahmedabadOnionDesc: string;
+      ahmedabadOnionBadge: string;
     };
   };
 

@@ -1,13 +1,13 @@
 # Morning PostgreSQL Rollout Checklist (Neon FREE + Render)
 
-> **Scope & Guardrails:** Do **NOT** change production frontend/relay (`main` `a255b7f`) or Render (`a7f4247`) overnight. Execute these steps only during your planned morning rollout window. Never commit or paste raw `DATABASE_URL` passwords or API tokens into Git, logs, screenshots, or chat.
+> **Scope & Guardrails:** Production frontend/backend were intentionally restored to legacy `c77071c` by the owner. Frontend recovery deployment: `53nFzUW2JDNyY6bwsRDUkFyXxgFJ`; Render rollback: `dep-dcbiceivcj2c738isvlg`. Main and the expanded relay remain `a255b7f`. Do **NOT** change these deployed services overnight. Execute these steps only during your planned morning rollout window. Never commit or paste raw `DATABASE_URL` passwords or API tokens into Git, logs, screenshots, or chat.
 
 ---
 
 ## 1. Why Neon FREE PostgreSQL (vs. Render Free PostgreSQL)
 
 - **Render Free PostgreSQL expires after 30 days** and deletes the instance if not upgraded.
-- **Neon FREE PostgreSQL (`1 GB` free tier)** persists indefinitely across Render container restarts/redeploys and supports standard `postgresql://` over TLS (`sslmode=require`).
+- **Neon FREE PostgreSQL (`1 GB` free tier)** stores data separately from Render container restarts/redeploys, subject to Neon plan/account limits and supports standard `postgresql://` over TLS (`sslmode=require`).
 - **Autosuspend & Pooling Readiness Already Built Into Code:**
   - `backend/app/db/session.py` normalizes `postgres://` → `postgresql://`, enforces `sslmode=require` by default on non-local hosts without downgrading URL-specified `verify-full`/`require`, enables `pool_pre_ping=True`, `pool_recycle=300`, `pool_size=5`, `max_overflow=5`, `pool_timeout=15`, and `connect_timeout=10` so Neon cold-start wakeups (~1–4s) reconnect cleanly.
   - `market_refresh_leases` uses transactional SQL rows (instead of session-locked `pg_try_advisory_lock`), so concurrency exclusion works identically on **Neon `-pooler` (PgBouncer)** and direct Neon connections.
@@ -109,8 +109,9 @@ Use [transfer_quotes_to_postgres.py](file:///Users/ishaan/Desktop/FASALDISHA/bac
 
 ---
 
-## 5. Acceptance Checks (After Morning Rollout)
+## 5. Acceptance Checks (Before Production Cutover and Again After Deployment)
 
+0. **Live PostgreSQL gate:** Run the integration suite against a disposable local Postgres database or separate Neon test branch. A skipped suite or SQLite/DDL-only test is not acceptance. Do not point integration tests at production data.
 1. **`GET /health`**: returns HTTP `200`, `"status": "healthy"`, `"database": "healthy"` (if degraded, returns `"unhealthy"` with zero leaked DB strings).
 2. **Idempotency & Restart Persistence**: restart/redeploy Render service, then confirm quotes & `market_refresh_runs` persist in Neon (`db_migrate --check-only` shows identical `applied_migrations` `["0001_initial_compatibility_schema", "0002_refresh_leases_and_lookup_indexes"]` and untouched `real_quotes`).
 3. **Showcase Scenarios (`demoMode=false`)**:
@@ -123,10 +124,10 @@ Use [transfer_quotes_to_postgres.py](file:///Users/ishaan/Desktop/FASALDISHA/bac
 
 ## 6. Backup & Rollback Plan
 
-- **Before rollout:** Note the currently deployed Render commit SHA (`a7f4247`) and leave Neon completely separate from legacy SQLite.
+- **Before rollout:** Record the currently deployed frontend/backend legacy SHA (`c77071c`) and their deployment IDs above. Keep the candidate PostgreSQL database separate from the legacy SQLite service. Back up the candidate DB before migrations.
 - **Database safety:** Schema migrations are additive (`CREATE TABLE IF NOT EXISTS` / `ALTER TABLE ADD COLUMN` / `CREATE INDEX IF NOT EXISTS`) and never drop/truncate tables or relabel rows. Failed/partial fetches or HTTP `429` roll back atomically, leaving prior `REAL` quotes and their original report dates untouched.
 - **Instant rollback on Render:**
-  1. Re-pin Render to previous working commit SHA (`a7f4247`) OR clear/revert `DATABASE_URL` in Render Environment.
+  1. Restore the matching legacy frontend and Render `c77071c` together, retaining current secrets. Restore the previous DATABASE_URL configuration (currently absent/SQLite) only as part of that coordinated recovery; clearing it by itself starts an empty local cache and does not restore the prior service. Never point the legacy backend at the new PostgreSQL database during rollback.
   2. Neon data stays intact untouched for forensic inspection or branch restore in the Neon console.
 
 ---

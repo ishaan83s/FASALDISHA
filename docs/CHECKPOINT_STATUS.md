@@ -1,3 +1,5 @@
+> Supervisor update, Dec 8 ~03:45 IST: desired production frontend/backend are legacy c77071c (deployment-only rollback), while main/expanded relay remain a255b7f. The older checkpoint text below records prior rollout history, not desired current production. Local HEAD ddacfcc contains database/refresh/UI preparation. Antigravity hit model quota; its UI reports reset at 06:15 IST. No paid overages enabled. Live PostgreSQL runtime tests remain NOT EXECUTED and are a pre-cutover gate, not optional acceptance.
+
 # FasalDisha Checkpoint Status (`feature/persistent-market-data`)
 
 > **Active Branch:** `feature/persistent-market-data` (branched cleanly from `origin/main` `a255b7fb67f94a86f559e13c29c8fba6fd8fe8e2` after PR #9 merge)  

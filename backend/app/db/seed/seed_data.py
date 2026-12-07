@@ -2,7 +2,9 @@
 Initial Seed Data & India Agricultural Market Catalog Seeder.
 SSOT Reference: 02_DATA_AND_ML_SSOT.md, 04_DATABASE_CONTRACT.md, 13_JUDGE_PROOF_AND_P0_ACCEPTANCE.md
 """
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import sessionmaker
 from app.db.session import SessionLocal, init_db
 from app.db.models import (
     StateModel,
@@ -183,37 +185,60 @@ MANDIS: List[Dict[str, Any]] = [
 ]
 
 
-def seed_database():
-    """Seed the database with states, districts, commodities, mandis, prices, and buyers."""
-    init_db()
-    db = SessionLocal()
+def seed_database(target_engine: Optional[Engine] = None):
+    """Seed catalog, availability, legacy baselines, and demo weather idempotently using bulk lookups."""
+    init_db(target_engine=target_engine)
+    db = (
+        sessionmaker(autocommit=False, autoflush=False, bind=target_engine)()
+        if target_engine is not None
+        else SessionLocal()
+    )
     try:
         # 1. Seed States
-        for state_data in STATES:
-            existing = db.query(StateModel).filter_by(state_id=state_data["state_id"]).first()
-            if not existing:
-                db.add(StateModel(**state_data))
+        existing_state_ids = {row[0] for row in db.query(StateModel.state_id).all()}
+        new_states = [
+            StateModel(**state_data)
+            for state_data in STATES
+            if state_data["state_id"] not in existing_state_ids
+        ]
+        if new_states:
+            db.add_all(new_states)
 
-        # 2. Seed Districts
+        # 2. Seed Districts (update coordinates non-destructively when changed)
+        existing_districts = {d.district_id: d for d in db.query(DistrictModel).all()}
+        new_districts = []
         for dist_data in DISTRICTS:
-            existing = db.query(DistrictModel).filter_by(district_id=dist_data["district_id"]).first()
-            if not existing:
-                db.add(DistrictModel(**dist_data))
+            existing = existing_districts.get(dist_data["district_id"])
+            if existing is None:
+                new_districts.append(DistrictModel(**dist_data))
             else:
-                existing.latitude = dist_data.get("latitude")
-                existing.longitude = dist_data.get("longitude")
+                new_lat = dist_data.get("latitude")
+                new_lon = dist_data.get("longitude")
+                if existing.latitude != new_lat or existing.longitude != new_lon:
+                    existing.latitude = new_lat
+                    existing.longitude = new_lon
+        if new_districts:
+            db.add_all(new_districts)
 
         # 3. Seed Commodities
-        for comm_data in COMMODITIES:
-            existing = db.query(CommodityModel).filter_by(commodity_id=comm_data["commodity_id"]).first()
-            if not existing:
-                db.add(CommodityModel(**comm_data))
+        existing_comm_ids = {row[0] for row in db.query(CommodityModel.commodity_id).all()}
+        new_commodities = [
+            CommodityModel(**comm_data)
+            for comm_data in COMMODITIES
+            if comm_data["commodity_id"] not in existing_comm_ids
+        ]
+        if new_commodities:
+            db.add_all(new_commodities)
 
         # 4. Seed Mandis
-        for mandi_data in MANDIS:
-            existing = db.query(MandiModel).filter_by(mandi_id=mandi_data["mandi_id"]).first()
-            if not existing:
-                db.add(MandiModel(**mandi_data))
+        existing_mandi_ids = {row[0] for row in db.query(MandiModel.mandi_id).all()}
+        new_mandis = [
+            MandiModel(**mandi_data)
+            for mandi_data in MANDIS
+            if mandi_data["mandi_id"] not in existing_mandi_ids
+        ]
+        if new_mandis:
+            db.add_all(new_mandis)
 
         db.commit()
 
@@ -250,6 +275,12 @@ def seed_database():
             "mandi_kolhapur",
             "mandi_csn",
         } | set(EXPANDED_LIVE_ONLY_MANDI_IDS)
+
+        existing_mc_pairs = {
+            (row[0], row[1])
+            for row in db.query(MandiCommodityModel.mandi_id, MandiCommodityModel.commodity_id).all()
+        }
+        new_mc = []
         for mandi in MANDIS:
             allowed_for_yard = yard_restricted_commodities.get(mandi["mandi_id"])
             for comm in COMMODITIES:
@@ -257,18 +288,21 @@ def seed_database():
                     continue
                 if allowed_for_yard is not None and comm["commodity_id"] not in allowed_for_yard:
                     continue
-                existing = db.query(MandiCommodityModel).filter_by(
-                    mandi_id=mandi["mandi_id"], commodity_id=comm["commodity_id"]
-                ).first()
-                if not existing:
-                    db.add(MandiCommodityModel(
-                        mandi_id=mandi["mandi_id"],
-                        commodity_id=comm["commodity_id"],
-                        active=True,
-                        source_classification="REAL"
-                    ))
+                pair = (mandi["mandi_id"], comm["commodity_id"])
+                if pair not in existing_mc_pairs:
+                    existing_mc_pairs.add(pair)
+                    new_mc.append(
+                        MandiCommodityModel(
+                            mandi_id=mandi["mandi_id"],
+                            commodity_id=comm["commodity_id"],
+                            active=True,
+                            source_classification="REAL",
+                        )
+                    )
+        if new_mc:
+            db.add_all(new_mc)
 
-        # 6. Seed Baseline Prices for legacy demo mandis (skip live-pilot sub-markets so no fake prices exist)
+        # 6. Seed Baseline Prices ONLY for legacy demo-compatible mandis (never overwrite REAL quotes)
         price_bases = {
             "onion": {"min": 2100.0, "modal": 2350.0, "max": 2550.0},
             "tomato": {"min": 1700.0, "modal": 1950.0, "max": 2200.0},
@@ -278,51 +312,64 @@ def seed_database():
             "mustard": {"min": 5200.0, "modal": 5450.0, "max": 5700.0},
             "cotton": {"min": 6800.0, "modal": 7100.0, "max": 7450.0},
         }
-
+        existing_price_pairs = {
+            (row[0], row[1])
+            for row in db.query(MandiPriceModel.mandi_id, MandiPriceModel.commodity_id).all()
+        }
+        new_prices = []
         for mandi in MANDIS:
             if mandi["mandi_id"] in live_catalog_only_mandis:
                 continue
             for comm_id, price_info in price_bases.items():
-                existing = db.query(MandiPriceModel).filter_by(
-                    mandi_id=mandi["mandi_id"], commodity_id=comm_id
-                ).first()
-                if not existing:
-                    # Give slight regional differentiation to test ranking
+                pair = (mandi["mandi_id"], comm_id)
+                if pair not in existing_price_pairs:
+                    existing_price_pairs.add(pair)
                     offset = (hash(mandi["mandi_id"]) % 15) * 10
-                    db.add(MandiPriceModel(
-                        mandi_id=mandi["mandi_id"],
-                        commodity_id=comm_id,
-                        price_date="2026-08-21",
-                        min_price=price_info["min"] + offset,
-                        modal_price=price_info["modal"] + offset,
-                        max_price=price_info["max"] + offset,
-                        source_classification="SEEDED",
-                        unit="INR/quintal",
-                        source="SEEDED",
-                        variety="",
-                        grade="",
-                    ))
+                    new_prices.append(
+                        MandiPriceModel(
+                            mandi_id=mandi["mandi_id"],
+                            commodity_id=comm_id,
+                            price_date="2026-08-21",
+                            min_price=price_info["min"] + offset,
+                            modal_price=price_info["modal"] + offset,
+                            max_price=price_info["max"] + offset,
+                            source_classification="SEEDED",
+                            unit="INR/quintal",
+                            source="SEEDED",
+                            variety="",
+                            grade="",
+                        )
+                    )
+        if new_prices:
+            db.add_all(new_prices)
 
-        # 7. Seed Synthetic Buyers (Judge Proof requirement: active count, demand, offer strength, reliability)
+        # 7. Seed Synthetic Buyers (Judge Proof demo requirement)
+        existing_buyer_pairs = {
+            (row[0], row[1])
+            for row in db.query(BuyerModel.mandi_id, BuyerModel.commodity_id).all()
+        }
+        new_buyers = []
         for mandi in MANDIS:
             for comm in COMMODITIES:
-                existing_buyer = db.query(BuyerModel).filter_by(
-                    mandi_id=mandi["mandi_id"], commodity_id=comm["commodity_id"]
-                ).first()
-                if not existing_buyer:
-                    # Generate 2-5 synthetic buyers per mandi-commodity pair
+                pair = (mandi["mandi_id"], comm["commodity_id"])
+                if pair not in existing_buyer_pairs:
+                    existing_buyer_pairs.add(pair)
                     num_buyers = 3 + (hash(mandi["mandi_id"] + comm["commodity_id"]) % 3)
                     for b_idx in range(num_buyers):
-                        db.add(BuyerModel(
-                            buyer_type="Wholesale Trader" if b_idx % 2 == 0 else "Institutional Aggregator",
-                            commodity_id=comm["commodity_id"],
-                            mandi_id=mandi["mandi_id"],
-                            active=True,
-                            demand_level="HIGH" if b_idx == 0 else "MEDIUM",
-                            offer_strength=65.0 + (b_idx * 8.0) % 30.0,
-                            reliability_score=75.0 + (b_idx * 5.0) % 20.0,
-                            data_classification="SYNTHETIC",
-                        ))
+                        new_buyers.append(
+                            BuyerModel(
+                                buyer_type="Wholesale Trader" if b_idx % 2 == 0 else "Institutional Aggregator",
+                                commodity_id=comm["commodity_id"],
+                                mandi_id=mandi["mandi_id"],
+                                active=True,
+                                demand_level="HIGH" if b_idx == 0 else "MEDIUM",
+                                offer_strength=65.0 + (b_idx * 8.0) % 30.0,
+                                reliability_score=75.0 + (b_idx * 5.0) % 20.0,
+                                data_classification="SYNTHETIC",
+                            )
+                        )
+        if new_buyers:
+            db.add_all(new_buyers)
 
         # 8. Seed Demo Weather Scenario for Deterministic Judge Verification
         existing_weather = db.query(WeatherEventModel).filter_by(event_id="demo_pune_rain_event").first()

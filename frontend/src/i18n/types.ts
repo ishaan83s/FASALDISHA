@@ -41,6 +41,8 @@ export interface TranslationDictionary {
     harvestQuantityUnit: string;
     customTransportLabel: string;
     customTransportPlaceholder: string;
+    otherCostLabel: string;
+    otherCostPlaceholder: string;
     radiusLabel: string;
     maxRadiusNote: string;
     kmUnit: string;
@@ -183,6 +185,20 @@ export interface TranslationDictionary {
     perQuintalUnit: string;
     uncomparedCountNote: string;
     noReportedQuotesNote: string;
+    liveDecisionTag: string;
+    liveDecisionDatedTag: string;
+    liveDecisionEyebrow: string;
+    liveDecisionSellAtTitle: string;
+    liveDecisionSellLocalTitle: string;
+    liveDecisionNetProceedsLabel: string;
+    liveDecisionNetSubtext: string;
+    liveDecisionBestMarketLabel: string;
+    liveDecisionStraightLineSubtext: string;
+    liveDecisionTimingWeatherLabel: string;
+    liveDecisionTimingWithheld: string;
+    liveDecisionActiveBoundaryTitle: string;
+    liveDecisionActiveBoundaryDesc: string;
+    liveDecisionDatedSummaryNote: string;
   };
 
   // Forecast Trend Chart (Level 3)
@@ -412,6 +428,37 @@ export interface TranslationDictionary {
     rupeesPerQuintal: string;
     noPriceDash: string;
     ageDaysSuffix: string;
+  };
+
+  // Real-Data Best Supported Market Now Decision
+  liveDecision: {
+    sectionTitle: string;
+    sectionBadge: string;
+    datedBadge: string;
+    datedBannerTitle: string;
+    datedBannerDesc: string;
+    bestChoiceBadge: string;
+    closestBaselineBadge: string;
+    marketColumn: string;
+    distanceColumn: string;
+    modalPriceColumn: string;
+    grossColumn: string;
+    transportColumn: string;
+    otherCostColumn: string;
+    netProceedsColumn: string;
+    vsClosestColumn: string;
+    straightLineSuffix: string;
+    gainPrefix: string;
+    assumptionsTitle: string;
+    distanceAssumptionLabel: string;
+    transportAssumptionLabel: string;
+    otherCostAssumptionLabel: string;
+    timingStatusLabel: string;
+    userEnteredTag: string;
+    defaultAssumedTag: string;
+    noneAssumedTag: string;
+    timingUnavailableValue: string;
+    weatherCautionPrefix: string;
   };
 }
 

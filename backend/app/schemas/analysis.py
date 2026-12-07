@@ -29,7 +29,13 @@ class AnalysisRequest(BaseSchema):
     radius_km: float = Field(default=100.0, ge=1.0, le=300.0)
     transport_rate_per_quintal_per_km: Optional[float] = Field(
         default=None,
+        gt=0.0,
         description="Optional custom transport rate override in INR/quintal/km",
+    )
+    other_cost_per_quintal: Optional[float] = Field(
+        default=None,
+        ge=0.0,
+        description="Optional explicit mandi/handling/loading cost in INR/quintal",
     )
     demo_mode: bool = Field(
         default=False,
@@ -44,6 +50,8 @@ class FarmerContext(BaseSchema):
     longitude: float
     quantity_quintals: float
     radius_km: float
+    transport_rate_per_quintal_per_km: Optional[float] = None
+    other_cost_per_quintal: Optional[float] = None
 
 
 class SearchMetadata(BaseSchema):
@@ -182,6 +190,77 @@ class LivePriceComparison(BaseSchema):
     refresh_status: RefreshStatusSummary
 
 
+class CostAssumptions(BaseSchema):
+    distance_basis: str = "STRAIGHT_LINE_HAVERSINE"
+    distance_note: str
+    transport_rate_per_quintal_per_km: float
+    transport_rate_source: str  # USER_ENTERED | DEFAULT_ASSUMPTION
+    other_cost_per_quintal: float = 0.0
+    other_cost_source: str  # USER_ENTERED | NONE_ASSUMED
+    unit: str = "INR/quintal"
+
+
+class MarketNetOption(BaseSchema):
+    rank: int
+    mandi_id: str
+    mandi_name: str
+    district_id: str
+    state_id: str
+    provider_market_name: Optional[str] = None
+    provider_market_id: Optional[str] = None
+    distance_km: float
+    distance_basis: str = "STRAIGHT_LINE_HAVERSINE"
+    variety: Optional[str] = None
+    grade: Optional[str] = None
+    unit: str
+    reported_date: str
+    age_days: int
+    freshness: LiveQuoteFreshness
+    price_classification: DataClassification
+    source: str
+    modal_price: float
+    min_price: Optional[float] = None
+    max_price: Optional[float] = None
+    estimated_gross_value: float
+    transport_cost_per_quintal: float
+    estimated_transport_cost: float
+    explicit_other_cost: float
+    total_estimated_cost: float
+    estimated_net_proceeds: float
+    net_gain_vs_closest: Optional[float] = None
+    is_best_supported: bool = False
+    is_closest_comparable: bool = False
+    weather_impact: Optional[WeatherSignal] = None
+
+
+class TimingAdviceStatus(BaseSchema):
+    supported: bool = False
+    status: str = "UNAVAILABLE"  # UNAVAILABLE | SUPPORTED
+    basis: str
+    blocker: Optional[str] = None
+
+
+class LiveMarketDecision(BaseSchema):
+    decision_supported: bool
+    recommendation_type: str  # BEST_SUPPORTED_MARKET_NOW | UNAVAILABLE
+    based_on_dated_cache: bool = False
+    comparable_group_key: Optional[str] = None
+    commodity_name: str
+    variety: Optional[str] = None
+    grade: Optional[str] = None
+    unit: Optional[str] = None
+    reported_date_window: Optional[str] = None
+    quantity_quintals: float
+    best_market: Optional[MarketNetOption] = None
+    closest_comparable_market: Optional[MarketNetOption] = None
+    ranked_options: List[MarketNetOption] = []
+    cost_assumptions: CostAssumptions
+    timing_advice: TimingAdviceStatus
+    weather_caution: Optional[str] = None
+    assumptions_and_limitations: List[str] = []
+    unavailable_reason: Optional[str] = None
+
+
 class AnalysisResult(BaseSchema):
     """
     Canonical Top-level Response for POST /analysis/run.
@@ -199,3 +278,4 @@ class AnalysisResult(BaseSchema):
     data_provenance: DataProvenance
     decision: DecisionOutput
     live_price_comparison: Optional[LivePriceComparison] = None
+    live_market_decision: Optional[LiveMarketDecision] = None

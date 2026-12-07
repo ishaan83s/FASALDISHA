@@ -378,7 +378,11 @@ class MarketDataService:
                 )
 
         comparable_groups.sort(
-            key=lambda g: (g.comparable_mandi_count, g.reported_date_window),
+            key=lambda g: (
+                1 if any(q.freshness == LiveQuoteFreshness.CURRENT for q in g.quotes) else 0,
+                g.comparable_mandi_count,
+                g.reported_date_window,
+            ),
             reverse=True,
         )
 

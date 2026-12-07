@@ -256,7 +256,26 @@ function buildStandaloneFixtures() {
 
   const liveResult = {
     ...outageResult,
-    search: { candidateCount: 0, searchStatus: 'LIVE_QUOTES_ONLY', crossBoundaryCandidatesIncluded: false },
+    search: { candidateCount: 2, searchStatus: 'LIVE_SUPPORTED_DECISION', crossBoundaryCandidatesIncluded: false },
+    decision: {
+      baseDecision: 'TRAVEL',
+      finalRecommendation: 'SELL_AT_RECOMMENDED_MANDI',
+      riskOverrideApplied: false,
+      recommendedMandi: {
+        mandiId: 'mandi_pune_pimpri',
+        mandiName: 'APMC Pimpri Sub-Market, Pune',
+        stateId: 'maharashtra',
+        districtId: 'pune',
+        latitude: 18.6239,
+        longitude: 73.8005,
+        active: true,
+        locationClassification: 'REAL',
+      },
+      reasonCodes: ['BEST_SUPPORTED_MARKET_NOW', 'COMPARABLE_REAL_QUOTES', 'TIMING_FORECAST_UNAVAILABLE'],
+      humanReadableReason:
+        'Best supported market now among 2 comparable Onion (Local / Local) markets using reported quotes on 2026-12-06: APMC Pimpri Sub-Market, Pune at ₹3,100/quintal.',
+      decisionConfidence: 0,
+    },
     livePriceComparison: {
       ...outageResult.livePriceComparison,
       comparisonAvailable: true,
@@ -277,6 +296,144 @@ function buildStandaloneFixtures() {
         },
       ],
       observations: [baseLiveObsGultekdi, baseLiveObsPimpri],
+    },
+    liveMarketDecision: {
+      decisionSupported: true,
+      recommendationType: 'BEST_SUPPORTED_MARKET_NOW',
+      basedOnDatedCache: false,
+      comparableGroupKey: 'onion|local|local|INR/QUINTAL|2026-12-06',
+      commodityName: 'Onion',
+      variety: 'Local',
+      grade: 'Local',
+      unit: 'INR/quintal',
+      reportedDateWindow: '2026-12-06',
+      quantityQuintals: 25,
+      bestMarket: {
+        rank: 1,
+        mandiId: 'mandi_pune_pimpri',
+        mandiName: 'APMC Pimpri Sub-Market, Pune',
+        districtId: 'pune',
+        stateId: 'maharashtra',
+        distanceKm: 13.0,
+        distanceBasis: 'STRAIGHT_LINE_HAVERSINE',
+        variety: 'Local',
+        grade: 'Local',
+        unit: 'INR/quintal',
+        reportedDate: '2026-12-06',
+        ageDays: 0,
+        freshness: 'CURRENT',
+        priceClassification: 'REAL',
+        source: 'AGMARKNET / data.gov.in',
+        modalPrice: 3100,
+        estimatedGrossValue: 77500,
+        transportCostPerQuintal: 32.5,
+        estimatedTransportCost: 812.5,
+        explicitOtherCost: 0,
+        totalEstimatedCost: 812.5,
+        estimatedNetProceeds: 76687.5,
+        netGainVsClosest: 6856.25,
+        isBestSupported: true,
+        isClosestComparable: false,
+      },
+      closestComparableMarket: {
+        rank: 2,
+        mandiId: 'mandi_pune_gultekdi',
+        mandiName: 'APMC Pune (Gultekdi)',
+        districtId: 'pune',
+        stateId: 'maharashtra',
+        distanceKm: 2.7,
+        distanceBasis: 'STRAIGHT_LINE_HAVERSINE',
+        variety: 'Local',
+        grade: 'Local',
+        unit: 'INR/quintal',
+        reportedDate: '2026-12-06',
+        ageDays: 0,
+        freshness: 'CURRENT',
+        priceClassification: 'REAL',
+        source: 'AGMARKNET / data.gov.in',
+        modalPrice: 2800,
+        estimatedGrossValue: 70000,
+        transportCostPerQuintal: 6.75,
+        estimatedTransportCost: 168.75,
+        explicitOtherCost: 0,
+        totalEstimatedCost: 168.75,
+        estimatedNetProceeds: 69831.25,
+        netGainVsClosest: 0,
+        isBestSupported: false,
+        isClosestComparable: true,
+      },
+      rankedOptions: [
+        {
+          rank: 1,
+          mandiId: 'mandi_pune_pimpri',
+          mandiName: 'APMC Pimpri Sub-Market, Pune',
+          districtId: 'pune',
+          stateId: 'maharashtra',
+          distanceKm: 13.0,
+          distanceBasis: 'STRAIGHT_LINE_HAVERSINE',
+          variety: 'Local',
+          grade: 'Local',
+          unit: 'INR/quintal',
+          reportedDate: '2026-12-06',
+          ageDays: 0,
+          freshness: 'CURRENT',
+          priceClassification: 'REAL',
+          source: 'AGMARKNET / data.gov.in',
+          modalPrice: 3100,
+          estimatedGrossValue: 77500,
+          transportCostPerQuintal: 32.5,
+          estimatedTransportCost: 812.5,
+          explicitOtherCost: 0,
+          totalEstimatedCost: 812.5,
+          estimatedNetProceeds: 76687.5,
+          netGainVsClosest: 6856.25,
+          isBestSupported: true,
+          isClosestComparable: false,
+        },
+        {
+          rank: 2,
+          mandiId: 'mandi_pune_gultekdi',
+          mandiName: 'APMC Pune (Gultekdi)',
+          districtId: 'pune',
+          stateId: 'maharashtra',
+          distanceKm: 2.7,
+          distanceBasis: 'STRAIGHT_LINE_HAVERSINE',
+          variety: 'Local',
+          grade: 'Local',
+          unit: 'INR/quintal',
+          reportedDate: '2026-12-06',
+          ageDays: 0,
+          freshness: 'CURRENT',
+          priceClassification: 'REAL',
+          source: 'AGMARKNET / data.gov.in',
+          modalPrice: 2800,
+          estimatedGrossValue: 70000,
+          transportCostPerQuintal: 6.75,
+          estimatedTransportCost: 168.75,
+          explicitOtherCost: 0,
+          totalEstimatedCost: 168.75,
+          estimatedNetProceeds: 69831.25,
+          netGainVsClosest: 0,
+          isBestSupported: false,
+          isClosestComparable: true,
+        },
+      ],
+      costAssumptions: {
+        distanceBasis: 'STRAIGHT_LINE_HAVERSINE',
+        distanceNote: 'Distances use straight-line Haversine coordinates.',
+        transportRatePerQuintalPerKm: 2.5,
+        transportRateSource: 'DEFAULT_ASSUMPTION',
+        otherCostPerQuintal: 0,
+        otherCostSource: 'NONE_ASSUMED',
+        unit: 'INR/quintal',
+      },
+      timingAdvice: {
+        supported: false,
+        status: 'UNAVAILABLE',
+        basis: 'Current comparable spot quotes only; sell-now vs wait timing advice is withheld.',
+        blocker: 'No validated historical series.',
+      },
+      assumptionsAndLimitations: ['Distances use straight-line Haversine coordinates.'],
     },
   };
 
@@ -362,8 +519,8 @@ const LEGACY_CARD_MARKERS = [
   '7-Day Price Forecast',
   'Best Markets Near You',
   'Confidence of Our Analysis',
+  'Analysis Confidence:',
   'Why We Recommend This',
-  'Sell Now at',
   'Sell Early at',
   'Hold Onion for Expected Peak Price',
   'Recommended #1',
@@ -372,9 +529,12 @@ const LEGACY_CARD_MARKERS = [
   'Legacy Demo Mode Active',
 ];
 
-function assertNoLegacyCards(html, label) {
+function assertNoLegacyCards(html, label, expectSupportedDecision = false) {
+  const expectedBoundaryMarker = expectSupportedDecision
+    ? 'Evidence-Backed Market Comparison Active (Timing Forecasts Withheld)'
+    : 'Reported Spot-Price Mode Active (Recommendation Pipeline Disabled)';
   assert(
-    html.includes('Reported Spot-Price Mode Active (Recommendation Pipeline Disabled)'),
+    html.includes(expectedBoundaryMarker),
     `${label}: missing live-mode boundary notice`
   );
   for (const forbidden of LEGACY_CARD_MARKERS) {
@@ -428,6 +588,10 @@ function assertOneCurrentDashboard(html) {
 function assertLiveDashboard(html) {
   for (const required of [
     'Reported Mandi Price Comparison',
+    'Best Supported Market Comparison',
+    'BEST SUPPORTED MARKET NOW',
+    'Sell at APMC Pimpri Sub-Market, Pune',
+    'Timing: Hold/Wait Withheld',
     '₹/quintal',
     'Estimated Gross Sale Value',
     'Current Quote',
@@ -438,11 +602,10 @@ function assertLiveDashboard(html) {
     '2026-12-06',
     'AGMARKNET / data.gov.in',
     'data-region="maharashtra"',
-    '₹2,800 – ₹3,100/q',
   ]) {
     assert(html.includes(required), `Two-comparable dashboard missing required text: ${required}`);
   }
-  assertNoLegacyCards(html, 'Two-comparable live dashboard');
+  assertNoLegacyCards(html, 'Two-comparable live dashboard', true);
 }
 
 function assertDemoDashboard(html) {
@@ -458,9 +621,16 @@ function assertDemoDashboard(html) {
 }
 
 const fileFlagIdx = process.argv.indexOf('--json-file');
+const threeStatesFlagIdx = process.argv.indexOf('--three-states-json');
 const useStdin = process.argv.includes('--stdin-json');
 
 async function loadPayloads() {
+  if (threeStatesFlagIdx !== -1 && process.argv[threeStatesFlagIdx + 1]) {
+    return {
+      mode: 'three-states',
+      threeStates: JSON.parse(fs.readFileSync(process.argv[threeStatesFlagIdx + 1], 'utf8')),
+    };
+  }
   if (fileFlagIdx !== -1 && process.argv[fileFlagIdx + 1]) {
     return JSON.parse(fs.readFileSync(process.argv[fileFlagIdx + 1], 'utf8'));
   }
@@ -493,9 +663,31 @@ try {
       React.createElement(LanguageProvider, null, React.createElement(Component, props))
     );
 
-  // 1. Default form must render Demo Mode opt-in toggle UNCHECKED
+  if (payloads.mode === 'three-states') {
+    for (const [key, region, expectedMandi] of [
+      ['mh', 'maharashtra', 'APMC Pimpri Sub-Market, Pune'],
+      ['gj', 'gujarat', 'APMC Dholka'],
+      ['rj', 'rajasthan', 'APMC Bundi'],
+    ]) {
+      const html = renderPage(ResultsDashboardPage, {
+        result: payloads.threeStates[key],
+        onModifySearch: () => {},
+      });
+      assert(html.includes(`data-region="${region}"`), `Missing region ${region}`);
+      assert(html.includes('BEST SUPPORTED MARKET NOW'), `Missing decision hero tag for ${region}`);
+      assert(html.includes(expectedMandi), `Missing recommended mandi ${expectedMandi}`);
+      assert(html.includes('Timing: Hold/Wait Withheld'), `Missing timing withheld label for ${region}`);
+      assert(!html.includes('Analysis Confidence:'), `Arbitrary confidence leaked for ${region}`);
+      assert(!html.includes('Legacy Demo Mode Active'), `Demo banner leaked for ${region}`);
+    }
+    console.log('THREE-STATE SSR DECISION TESTS PASSED');
+    process.exitCode = 0;
+  } else {
+
+  // 1. Default form must render Demo Mode opt-in toggle UNCHECKED and other cost input
   const formHtml = renderPage(AnalysisFormPage, { onAnalysisComplete: () => {} });
   assert(formHtml.includes('id="demo-mode-toggle"'), 'Form missing #demo-mode-toggle');
+  assert(formHtml.includes('id="other-cost-input"'), 'Form missing #other-cost-input');
   assert(
     !formHtml.includes('id="demo-mode-toggle" checked=""'),
     'Demo mode toggle must default to unchecked'
@@ -573,7 +765,7 @@ try {
     liveWeatherHtml.includes('data-weather="sunny"'),
     'Regional hero should reflect live Open-Meteo sunny weather'
   );
-  assertNoLegacyCards(liveWeatherHtml, 'Live weather normal dashboard');
+  assertNoLegacyCards(liveWeatherHtml, 'Live weather normal dashboard', true);
 
   // 8. Explicit UNAVAILABLE weather renders neutral visual state without fabricating sunny/cloudy risk
   const unavailableWeatherResult = {
@@ -643,10 +835,37 @@ try {
       })
     )
   );
-  assert(hiHtml.includes('रिपोर्टेड मंडी भाव मोड'), 'Hindi normal-mode tag missing');
+  assert(hiHtml.includes('अभी सर्वोत्तम समर्थित मंडी'), 'Hindi supported-decision tag missing');
   assert(hiHtml.includes('मौसम संकेत अनुपलब्ध'), 'Hindi unavailable weather title missing');
   assert(hiHtml.includes('₹/क्विंटल'), 'Hindi translated unit ₹/क्विंटल missing');
-  assert(hiHtml.includes('₹2,800 – ₹3,100/क्विंटल'), 'Hindi comparable range unit missing');
+  assert(hiHtml.includes('समय सलाह: रोक/प्रतीक्षा बंद'), 'Hindi timing withheld note missing');
+
+  // 10. Gujarat & Rajasthan regional theme rendering and Dated Cache fallback banner
+  const gujaratDatedResult = {
+    ...payloads.liveResult,
+    farmerContext: { ...payloads.liveResult.farmerContext, stateId: 'gujarat', districtId: 'ahmedabad' },
+    liveMarketDecision: {
+      ...payloads.liveResult.liveMarketDecision,
+      basedOnDatedCache: true,
+      reportedDateWindow: '2026-12-05',
+    },
+  };
+  const gjHtml = renderPage(ResultsDashboardPage, {
+    result: gujaratDatedResult,
+    onModifySearch: () => {},
+  });
+  assert(gjHtml.includes('data-region="gujarat"'), 'Gujarat regional theme missing');
+  assert(gjHtml.includes('DATED CACHE MARKET COMPARISON'), 'Dated cache badge missing');
+
+  const rajasthanResult = {
+    ...payloads.liveResult,
+    farmerContext: { ...payloads.liveResult.farmerContext, stateId: 'rajasthan', districtId: 'kota' },
+  };
+  const rjHtml = renderPage(ResultsDashboardPage, {
+    result: rajasthanResult,
+    onModifySearch: () => {},
+  });
+  assert(rjHtml.includes('data-region="rajasthan"'), 'Rajasthan regional theme missing');
 
   const hiLiveWeatherHtml = renderToStaticMarkup(
     React.createElement(
@@ -663,6 +882,7 @@ try {
   console.log(
     'FRONTEND DASHBOARD & FORM TESTS PASSED (Empty Cache, One Stale, One Current, Two Comparable, Demo Mode, Live Weather, Unavailable Weather, Hindi).'
   );
+  }
 } finally {
   await server.close();
 }

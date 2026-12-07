@@ -116,6 +116,8 @@ class AnalysisService:
             longitude=request.longitude,
             quantity_quintals=request.quantity_quintals,
             radius_km=request.radius_km,
+            transport_rate_per_quintal_per_km=request.transport_rate_per_quintal_per_km,
+            other_cost_per_quintal=request.other_cost_per_quintal,
         )
 
         # Step 3: Farmer Origin Weather & Risk Summary
@@ -145,9 +147,14 @@ class AnalysisService:
         # multi-factor ranking) is gated behind explicit demo_mode=True.
         raw_candidates: List[Dict[str, Any]] = []
         ranked_candis: List[CandidateMandi] = []
+        live_market_decision = None
+        mandi_schemas = {
+            m.mandi_id: MandiService.to_schema(m) for m, _ in nearby_matches
+        }
+
         if demo_mode:
             for mandi_model, dist_km in nearby_matches:
-                mandi_schema = MandiService.to_schema(mandi_model)
+                mandi_schema = mandi_schemas[mandi_model.mandi_id]
                 current_price, price_class = MarketDataService.get_latest_price(
                     mandi_id=mandi_model.mandi_id,
                     commodity_id=request.commodity_id,
@@ -208,33 +215,100 @@ class AnalysisService:
                 raw_candidates=raw_candidates,
                 quantity_quintals=request.quantity_quintals,
             )
+            cross_boundary = any(
+                (c.mandi.district_id != request.district_id.lower().strip() or c.mandi.state_id != request.state_id.lower().strip())
+                for c in ranked_candis
+            )
+        else:
+            # Normal mode: evaluate real-data "best supported market now" from comparable quotes
+            mandi_weather_lookup: Dict[str, Any] = {}
+            if live_price_comparison.comparison_available and live_price_comparison.comparable_groups:
+                primary_mandi_ids = {
+                    q.mandi_id for q in live_price_comparison.comparable_groups[0].quotes
+                }
+                mandi_model_map = {m.mandi_id: (m, d) for m, d in nearby_matches}
+                for m_id in primary_mandi_ids:
+                    entry = mandi_model_map.get(m_id)
+                    if not entry:
+                        continue
+                    m_model, m_dist = entry
+                    # Share origin weather for nearby markets (<20km) or when Open-Meteo is offline
+                    if m_dist <= 20.0 or origin_weather.status == "UNAVAILABLE":
+                        mandi_weather_lookup[m_id] = origin_weather
+                    else:
+                        mandi_weather_lookup[m_id] = WeatherService.get_weather_signal(
+                            latitude=m_model.latitude,
+                            longitude=m_model.longitude,
+                            state_id=m_model.state_id,
+                            district_id=m_model.district_id,
+                            db=db,
+                            demo_mode=False,
+                        )
 
-        cross_boundary = any(
-            (c.mandi.district_id != request.district_id.lower().strip() or c.mandi.state_id != request.state_id.lower().strip())
-            for c in ranked_candis
-        )
+            timing_gate = ForecastService.evaluate_real_history_timing_gate(
+                mandi_id=(
+                    live_price_comparison.comparable_groups[0].quotes[0].mandi_id
+                    if live_price_comparison.comparison_available and live_price_comparison.comparable_groups
+                    else None
+                ),
+                commodity_id=request.commodity_id,
+                db=db,
+            )
+
+            live_market_decision, live_decision_out = DecisionEngine.evaluate_live_market_decision(
+                commodity=commodity,
+                live_price_comparison=live_price_comparison,
+                mandi_schemas=mandi_schemas,
+                quantity_quintals=request.quantity_quintals,
+                transport_rate_per_quintal_per_km=request.transport_rate_per_quintal_per_km,
+                other_cost_per_quintal=request.other_cost_per_quintal,
+                origin_weather=origin_weather,
+                mandi_weather_lookup=mandi_weather_lookup,
+                no_eligible_mandis_in_radius=(len(nearby_matches) == 0),
+                timing_status_override=timing_gate,
+            )
+            cross_boundary = any(
+                (o.district_id != request.district_id.lower().strip() or o.state_id != request.state_id.lower().strip())
+                for o in live_market_decision.ranked_options
+            )
+
         if not nearby_matches:
             search_status = "NO_ELIGIBLE_MANDI_IN_RADIUS"
         elif not demo_mode:
-            search_status = "LIVE_QUOTES_ONLY" if has_live_quotes else "LIVE_PRICES_UNAVAILABLE"
+            if live_market_decision and live_market_decision.decision_supported:
+                search_status = "LIVE_SUPPORTED_DECISION"
+            elif has_live_quotes:
+                search_status = "LIVE_QUOTES_ONLY"
+            else:
+                search_status = "LIVE_PRICES_UNAVAILABLE"
         elif not ranked_candis:
             search_status = "LIVE_PRICES_UNAVAILABLE"
         else:
             search_status = "OK"
 
         search_meta = SearchMetadata(
-            candidate_count=len(ranked_candis),
+            candidate_count=len(ranked_candis) if demo_mode else (
+                len(live_market_decision.ranked_options) if live_market_decision else 0
+            ),
             search_status=search_status,
             cross_boundary_candidates_included=cross_boundary,
         )
 
-        # Step 5: Resolve Local Mandi (only populated when ranked demo candidates exist)
+        # Step 5: Resolve Local Mandi
         local_mandi_schema = None
         local_candidate = None
         if ranked_candis:
             closest = min(ranked_candis, key=lambda c: c.distance_km)
             local_mandi_schema = closest.mandi
             local_candidate = closest
+        elif (
+            not demo_mode
+            and live_market_decision
+            and live_market_decision.closest_comparable_market is not None
+        ):
+            local_mandi_schema = mandi_schemas.get(
+                live_market_decision.closest_comparable_market.mandi_id
+            )
 
         # Legacy forecast only exposed in Demo Mode
         top_forecast = ranked_candis[0].forecast if (demo_mode and ranked_candis) else None
@@ -254,7 +328,12 @@ class AnalysisService:
                 forecast_confidence=0.0,
                 forecast=None,
             )
-            risk_summary.data_completeness = 0.0 if not has_live_quotes else 1.0
+            if not has_live_quotes:
+                risk_summary.data_completeness = 0.0
+            elif origin_weather.status == "UNAVAILABLE":
+                risk_summary.data_completeness = 0.5
+            else:
+                risk_summary.data_completeness = 1.0
             risk_summary.risk_factors = [
                 f for f in risk_summary.risk_factors if not f.startswith("Model uncertainty penalty")
             ]
@@ -262,16 +341,19 @@ class AnalysisService:
                 risk_summary.risk_factors.append("Live market price baseline unavailable")
 
         # Step 7: Evaluate Explainable Decision
-        decision_out = DecisionEngine.evaluate_decision(
-            commodity=commodity,
-            local_mandi=local_candidate,
-            ranked_candidates=ranked_candis,
-            risk_summary=risk_summary,
-            no_eligible_mandis_in_radius=(len(nearby_matches) == 0),
-            refresh_failed=(live_price_comparison.refresh_status.status == "FAILED"),
-            demo_mode=demo_mode,
-            has_live_quotes=has_live_quotes,
-        )
+        if demo_mode:
+            decision_out = DecisionEngine.evaluate_decision(
+                commodity=commodity,
+                local_mandi=local_candidate,
+                ranked_candidates=ranked_candis,
+                risk_summary=risk_summary,
+                no_eligible_mandis_in_radius=(len(nearby_matches) == 0),
+                refresh_failed=(live_price_comparison.refresh_status.status == "FAILED"),
+                demo_mode=True,
+                has_live_quotes=has_live_quotes,
+            )
+        else:
+            decision_out = live_decision_out
 
         # Step 8: Assemble Provenance Metadata
         provenance = DataProvenance(
@@ -284,6 +366,8 @@ class AnalysisService:
                 "analysisMode": "DEMO" if demo_mode else "LIVE",
                 "livePriceComparisonAvailable": live_price_comparison.comparison_available,
                 "liveComparableMandis": live_price_comparison.comparable_mandi_count,
+                "liveDecisionSupported": bool(live_market_decision and live_market_decision.decision_supported),
+                "timingForecastSupported": False,
             },
             buyer_data_classification=(
                 DataClassification.SYNTHETIC if ranked_candis else DataClassification.UNAVAILABLE
@@ -303,4 +387,5 @@ class AnalysisService:
             data_provenance=provenance,
             decision=decision_out,
             live_price_comparison=live_price_comparison,
+            live_market_decision=live_market_decision,
         )

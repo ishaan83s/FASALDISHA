@@ -12,6 +12,7 @@ import type {
   FarmerContext,
   WeatherSignal,
   LivePriceComparison,
+  LiveMarketDecision,
   LiveQuoteFreshness,
 } from '../types';
 import { useLanguage } from '../i18n';
@@ -43,6 +44,7 @@ interface DecisionHeroCardProps {
   weather?: WeatherSignal | null;
   demoMode?: boolean;
   livePriceComparison?: LivePriceComparison | null;
+  liveMarketDecision?: LiveMarketDecision | null;
 }
 
 const formatInr = (val: number): string => `₹${Math.round(val).toLocaleString('en-IN')}`;
@@ -56,6 +58,7 @@ export const DecisionHeroCard: React.FC<DecisionHeroCardProps> = ({
   weather,
   demoMode = false,
   livePriceComparison,
+  liveMarketDecision,
 }) => {
   const {
     t,
@@ -126,8 +129,33 @@ export const DecisionHeroCard: React.FC<DecisionHeroCardProps> = ({
     return t('livePrices.freshUnavailable');
   };
 
+  const isLiveDecisionSupported = Boolean(
+    !demoMode && liveMarketDecision?.decisionSupported && liveMarketDecision?.bestMarket
+  );
+  const liveBestMarket = isLiveDecisionSupported ? liveMarketDecision?.bestMarket ?? null : null;
+
   const getCardTheme = () => {
     if (!demoMode) {
+      if (isLiveDecisionSupported && liveBestMarket) {
+        const isDated = Boolean(liveMarketDecision?.basedOnDatedCache);
+        const isTravel = rec === 'SELL_AT_RECOMMENDED_MANDI' || rec === 'TRAVEL';
+        return {
+          decisionTint: isDated ? ('hold' as const) : ('recommended' as const),
+          badgeColor: isDated
+            ? 'bg-amber-600/85 text-white border-amber-300/65 shadow-sm'
+            : 'bg-emerald-600/85 text-white border-emerald-300/65 shadow-sm',
+          actionTag: isDated
+            ? t('decisionHero.liveDecisionDatedTag')
+            : t('decisionHero.liveDecisionTag'),
+          actionTitle: t(
+            isTravel
+              ? 'decisionHero.liveDecisionSellAtTitle'
+              : 'decisionHero.liveDecisionSellLocalTitle',
+            { mandi: liveBestMarket.mandiName }
+          ),
+          icon: <TrendingUp className="w-8 h-8 text-emerald-300" aria-hidden="true" />,
+        };
+      }
       return {
         decisionTint: primaryGroup ? ('recommended' as const) : ('neutral' as const),
         badgeColor: primaryGroup
@@ -199,6 +227,21 @@ export const DecisionHeroCard: React.FC<DecisionHeroCardProps> = ({
   const theme = getCardTheme();
 
   const getLiveModeSummaryText = (): string => {
+    if (isLiveDecisionSupported && liveBestMarket && liveMarketDecision) {
+      const baseSummary = getLocalizedDecisionReason(
+        rec,
+        decision.humanReadableReason,
+        liveBestMarket.mandiName,
+        commodityName,
+        false
+      );
+      if (liveMarketDecision.basedOnDatedCache && liveMarketDecision.reportedDateWindow) {
+        return `${baseSummary} ${t('decisionHero.liveDecisionDatedSummaryNote', {
+          date: liveMarketDecision.reportedDateWindow,
+        })}`;
+      }
+      return baseSummary;
+    }
     if (primaryGroup) {
       const varietyLabel = [primaryGroup.variety, primaryGroup.grade].filter(Boolean).join(' / ');
       return t('decisionHero.liveModeComparableSummary', {
@@ -297,7 +340,9 @@ export const DecisionHeroCard: React.FC<DecisionHeroCardProps> = ({
               className={`${styles.copyShadow} text-xs uppercase font-bold text-emerald-300 tracking-wider`}
             >
               {!demoMode
-                ? t('decisionHero.liveModeEyebrow')
+                ? isLiveDecisionSupported
+                  ? t('decisionHero.liveDecisionEyebrow')
+                  : t('decisionHero.liveModeEyebrow')
                 : rec === 'UNAVAILABLE'
                   ? t('decisionHero.unavailableEyebrow')
                   : t('decisionHero.bestDecisionEyebrow')}
@@ -317,8 +362,90 @@ export const DecisionHeroCard: React.FC<DecisionHeroCardProps> = ({
           </div>
         </div>
 
-        {/* Level 2A: Normal Spot-Price Mode Honest Summary Tiles */}
-        {!demoMode && (
+        {/* Level 2A-1: Normal Mode Evidence-Backed Best Market Decision Tiles */}
+        {!demoMode && isLiveDecisionSupported && liveBestMarket && liveMarketDecision && (
+          <div className="pt-2 border-t border-white/20">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {/* Tile 1: Estimated Net Proceeds */}
+              <div className={`${styles.glassTilePrimary} p-3.5 border border-emerald-300/65 rounded-2xl flex flex-col justify-between`}>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-200 block">
+                  {t('decisionHero.liveDecisionNetProceedsLabel')}
+                </span>
+                <p className="text-2xl sm:text-3xl font-black text-white mt-0.5 font-heading">
+                  {formatInr(liveBestMarket.estimatedNetProceeds)}
+                </p>
+                <span className="text-[11px] text-emerald-100/90 mt-0.5 block">
+                  {t('decisionHero.liveDecisionNetSubtext', {
+                    gross: Math.round(liveBestMarket.estimatedGrossValue).toLocaleString('en-IN'),
+                    cost: Math.round(liveBestMarket.totalEstimatedCost).toLocaleString('en-IN'),
+                  })}
+                </span>
+              </div>
+
+              {/* Tile 2: Best Supported Market & Spot Modal Price */}
+              <div className={`${styles.glassTile} p-3.5 border border-white/20 rounded-2xl flex flex-col justify-between`}>
+                <div className="flex items-center justify-between text-xs text-slate-100">
+                  <span className="flex items-center gap-1 font-semibold">
+                    <MapPin className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" />
+                    <span>{t('decisionHero.liveDecisionBestMarketLabel')}</span>
+                  </span>
+                </div>
+                <div className="mt-1">
+                  <p className="text-xl font-bold text-white font-heading">
+                    {formatInr(liveBestMarket.modalPrice)}
+                    {t('decisionHero.perQuintalUnit')}
+                  </p>
+                  <span className="text-[11px] text-slate-200 block line-clamp-1">
+                    {liveBestMarket.mandiName}
+                  </span>
+                  <span className="text-[11px] text-slate-300 block">
+                    {t('decisionHero.liveDecisionStraightLineSubtext', {
+                      distance: liveBestMarket.distanceKm,
+                      date: liveBestMarket.reportedDate,
+                    })}
+                  </span>
+                </div>
+              </div>
+
+              {/* Tile 3: Explicit Timing Withheld + Live Weather */}
+              <div className={`${styles.glassTile} p-3.5 border border-white/20 rounded-2xl flex flex-col justify-between`}>
+                <div className="flex items-center justify-between text-xs text-slate-100">
+                  <span className="flex items-center gap-1 font-semibold">
+                    {isWeatherVerifiedLive ? (
+                      <CloudSun className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+                    ) : (
+                      <CloudOff className="w-3.5 h-3.5 text-slate-300" aria-hidden="true" />
+                    )}
+                    <span>{t('decisionHero.liveDecisionTimingWeatherLabel')}</span>
+                  </span>
+                </div>
+                <div className="mt-1">
+                  <p className="text-sm font-bold text-amber-200 font-heading">
+                    {t('decisionHero.liveDecisionTimingWithheld')}
+                  </p>
+                  <span className="text-[11px] text-slate-200 block mt-0.5">
+                    {isWeatherVerifiedLive && activeWeather
+                      ? `${
+                          typeof activeWeather.temperatureC === 'number'
+                            ? `${Math.round(activeWeather.temperatureC)}°C `
+                            : ''
+                        }${
+                          translateWeatherCondition(
+                            activeWeather.weatherCode,
+                            activeWeather.conditionLabel,
+                            dict?.weather?.conditions
+                          ) || translateClassification(activeWeather.classification)
+                        }`
+                      : t('weather.unavailableTitle')}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Level 2A-2: Normal Spot-Price Mode Honest Summary Tiles (when < 2 comparable quotes) */}
+        {!demoMode && !isLiveDecisionSupported && (
           <div className="pt-2 border-t border-white/20">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {/* Comparable Spot Price Range (strictly from comparableGroups[0]) */}

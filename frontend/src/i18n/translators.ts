@@ -102,13 +102,21 @@ const DISTRICT_MAP: Record<string, { en: string; hi: string }> = {
   solapur: { en: 'Solapur', hi: 'सोलापुर' },
   nagpur: { en: 'Nagpur', hi: 'नागपुर' },
   kota: { en: 'Kota', hi: 'कोटा' },
+  bundi: { en: 'Bundi', hi: 'बूंदी' },
+  baran: { en: 'Baran', hi: 'बारां' },
   jaipur: { en: 'Jaipur', hi: 'जयपुर' },
   jodhpur: { en: 'Jodhpur', hi: 'जोधपुर' },
+  alwar: { en: 'Alwar', hi: 'अलवर' },
+  sikar: { en: 'Sikar', hi: 'सीकर' },
   bikaner: { en: 'Bikaner', hi: 'बीकानेर' },
   ahmedabad: { en: 'Ahmedabad', hi: 'अहमदाबाद' },
   surat: { en: 'Surat', hi: 'सूरत' },
   rajkot: { en: 'Rajkot', hi: 'राजकोट' },
   vadodara: { en: 'Vadodara', hi: 'वडोदरा' },
+  junagadh: { en: 'Junagadh', hi: 'जूनागढ़' },
+  mehsana: { en: 'Mehsana', hi: 'मेहसाणा' },
+  kolhapur: { en: 'Kolhapur', hi: 'कोल्हापुर' },
+  chhatrapati_sambhajinagar: { en: 'Chhatrapati Sambhajinagar', hi: 'छत्रपति संभाजीनगर' },
 };
 
 /**

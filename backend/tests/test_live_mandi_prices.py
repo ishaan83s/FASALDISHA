@@ -280,23 +280,31 @@ def test_relay_failure_keeps_cached_quotes_atomic_and_public_errors_safe(isolate
     assert "fixture-relay-token" not in response.text
 
 
-def _assert_legacy_pipeline_gated(data: Dict[str, Any]) -> None:
-    """Assert legacy forecasts, synthetic buyers, sell/wait advice, and take-home estimates are gated."""
+def _assert_no_legacy_synthetic_cards(data: Dict[str, Any]) -> None:
+    """Assert legacy unvalidated forecasts, synthetic buyers, and arbitrary confidence stay gated."""
     assert data["demoMode"] is False
     assert data["nearbyMandis"] == []
     assert data["forecast"] is None
+    assert data["decision"]["riskOverrideApplied"] is False
+    assert data["decision"]["decisionConfidence"] == 0.0
+    assert data["dataProvenance"]["buyerDataClassification"] == "UNAVAILABLE"
+    assert data["dataProvenance"]["coverage"]["analysisMode"] == "LIVE"
+    assert data["dataProvenance"]["coverage"]["candidatesFound"] == 0
+    assert data["dataProvenance"]["coverage"]["timingForecastSupported"] is False
+
+
+def _assert_legacy_pipeline_gated(data: Dict[str, Any]) -> None:
+    """Assert unavailability when < 2 comparable live quotes exist."""
+    _assert_no_legacy_synthetic_cards(data)
     assert data["localMandi"] is None
     assert data["search"]["candidateCount"] == 0
     assert data["search"]["crossBoundaryCandidatesIncluded"] is False
     assert data["decision"]["baseDecision"] == "UNAVAILABLE"
     assert data["decision"]["finalRecommendation"] == "UNAVAILABLE"
-    assert data["decision"]["riskOverrideApplied"] is False
     assert data["decision"]["recommendedMandi"] is None
-    assert data["decision"]["decisionConfidence"] == 0.0
-    assert "LEGACY_RECOMMENDATION_DEMO_ONLY" in data["decision"]["reasonCodes"]
-    assert data["dataProvenance"]["buyerDataClassification"] == "UNAVAILABLE"
-    assert data["dataProvenance"]["coverage"]["analysisMode"] == "LIVE"
-    assert data["dataProvenance"]["coverage"]["candidatesFound"] == 0
+    assert "TIMING_FORECAST_UNAVAILABLE" in data["decision"]["reasonCodes"]
+    if data.get("liveMarketDecision") is not None:
+        assert data["liveMarketDecision"]["decisionSupported"] is False
 
 
 def test_comparable_real_quotes_reach_normal_analysis_flow_and_exclude_onion_green(isolated_env):
@@ -387,11 +395,17 @@ def test_comparable_real_quotes_reach_normal_analysis_flow_and_exclude_onion_gre
         assert "totalTransportCost" not in q
         assert "netReturn" not in q
 
-    # Normal mode displays live spot quotes, freshness, and gross sale value while keeping the legacy
-    # recommendation pipeline gated behind demoMode=True.
-    _assert_legacy_pipeline_gated(data)
-    assert data["search"]["searchStatus"] == "LIVE_QUOTES_ONLY"
-    assert "LIVE_SPOT_COMPARISON_ONLY" in data["decision"]["reasonCodes"]
+    # Normal mode computes an evidence-backed best-market decision from comparable quotes
+    # while keeping synthetic buyers, unvalidated 7-day forecasts, and arbitrary confidence disabled.
+    _assert_no_legacy_synthetic_cards(data)
+    assert data["search"]["searchStatus"] == "LIVE_SUPPORTED_DECISION"
+    assert data["decision"]["finalRecommendation"] == "SELL_AT_RECOMMENDED_MANDI"
+    assert data["decision"]["recommendedMandi"]["mandiId"] == "mandi_pune_pimpri"
+    assert "BEST_SUPPORTED_MARKET_NOW" in data["decision"]["reasonCodes"]
+    assert "TIMING_FORECAST_UNAVAILABLE" in data["decision"]["reasonCodes"]
+    assert data["liveMarketDecision"]["decisionSupported"] is True
+    assert data["liveMarketDecision"]["timingAdvice"]["supported"] is False
+    assert data["liveMarketDecision"]["bestMarket"]["mandiId"] == "mandi_pune_pimpri"
 
     # Also verify Pune Tomato works cleanly through normal flow with the same demoMode boundary
     res_tom = api_client.post(
@@ -408,7 +422,9 @@ def test_comparable_real_quotes_reach_normal_analysis_flow_and_exclude_onion_gre
     )
     assert res_tom.status_code == 200
     tom_data = res_tom.json()["data"]
-    _assert_legacy_pipeline_gated(tom_data)
+    _assert_no_legacy_synthetic_cards(tom_data)
+    assert tom_data["decision"]["finalRecommendation"] == "SELL_AT_RECOMMENDED_MANDI"
+    assert tom_data["decision"]["recommendedMandi"]["mandiId"] == "mandi_pune_pimpri"
     tom_cmp = tom_data["livePriceComparison"]
     assert tom_cmp["comparisonAvailable"] is True
     assert tom_cmp["comparableMandiCount"] == 3
@@ -896,7 +912,7 @@ def test_one_stale_quote_live_mode_shows_dated_quote_and_withholds_legacy_cards(
     data = res.json()["data"]
     _assert_legacy_pipeline_gated(data)
     assert data["search"]["searchStatus"] == "LIVE_QUOTES_ONLY"
-    assert "LIVE_SPOT_COMPARISON_ONLY" in data["decision"]["reasonCodes"]
+    assert "UNCOMPARABLE_OR_SINGLE_QUOTE" in data["decision"]["reasonCodes"]
 
     live_cmp = data["livePriceComparison"]
     assert live_cmp["comparisonAvailable"] is False
@@ -950,7 +966,7 @@ def test_one_current_quote_live_mode_shows_single_quote_and_withholds_legacy_car
     data = res.json()["data"]
     _assert_legacy_pipeline_gated(data)
     assert data["search"]["searchStatus"] == "LIVE_QUOTES_ONLY"
-    assert "LIVE_SPOT_COMPARISON_ONLY" in data["decision"]["reasonCodes"]
+    assert "UNCOMPARABLE_OR_SINGLE_QUOTE" in data["decision"]["reasonCodes"]
 
     live_cmp = data["livePriceComparison"]
     assert live_cmp["comparisonAvailable"] is False
@@ -1052,8 +1068,10 @@ def test_two_comparable_current_quotes_show_comparison_without_legacy_decision_c
             client=_make_mock_agmarknet_client({"Onion": PUNE_ONION_RECORDS[:2]}),
         )
     two_comparable_data = api_client.post("/analysis/run", json=request_payload).json()["data"]
-    _assert_legacy_pipeline_gated(two_comparable_data)
-    assert two_comparable_data["search"]["searchStatus"] == "LIVE_QUOTES_ONLY"
+    _assert_no_legacy_synthetic_cards(two_comparable_data)
+    assert two_comparable_data["search"]["searchStatus"] == "LIVE_SUPPORTED_DECISION"
+    assert two_comparable_data["decision"]["finalRecommendation"] == "SELL_AT_RECOMMENDED_MANDI"
+    assert two_comparable_data["liveMarketDecision"]["decisionSupported"] is True
     assert two_comparable_data["livePriceComparison"]["comparisonAvailable"] is True
     assert two_comparable_data["livePriceComparison"]["comparableMandiCount"] == 2
 
@@ -1213,7 +1231,7 @@ def test_refresh_cli_distinguishes_imported_zero_usable_failed_and_missing_key(
             api_key=secret_val,
         ),
     )
-    rc_zero = cli_mod.main(["--commodities", "onion", "tomato"])
+    rc_zero = cli_mod.main(["--states", "maharashtra", "--district", "Pune", "--commodities", "onion", "tomato"])
     out_zero = json.loads(capsys.readouterr().out)
     assert rc_zero == 0
     assert out_zero["status"] == "SUCCESS"
@@ -1487,7 +1505,9 @@ def test_startup_background_refresh_opt_in_disabled_by_default_and_handles_succe
                 )
                 assert res.status_code == 200
                 data = res.json()["data"]
-                _assert_legacy_pipeline_gated(data)
+                _assert_no_legacy_synthetic_cards(data)
+                assert data["decision"]["finalRecommendation"] == "SELL_AT_RECOMMENDED_MANDI"
+                assert data["liveMarketDecision"]["decisionSupported"] is True
                 assert data["livePriceComparison"]["comparisonAvailable"] is True
                 assert data["livePriceComparison"]["comparableMandiCount"] == 3
                 assert data["livePriceComparison"]["refreshStatus"]["status"] == "SUCCESS"

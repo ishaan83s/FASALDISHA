@@ -20,10 +20,10 @@ class Settings(BaseSettings):
         "http://localhost:3000",
     ]
 
-    @field_validator("CORS_ORIGINS", mode="before")
-    def parse_cors_origins(cls, v):
+    @field_validator("CORS_ORIGINS", "AGMARKNET_REFRESH_STATES", "AGMARKNET_REFRESH_COMMODITIES", mode="before")
+    def parse_csv_lists(cls, v):
         if isinstance(v, str):
-            return [origin.strip() for origin in v.split(",") if origin.strip()]
+            return [item.strip() for item in v.split(",") if item.strip()]
         return v
 
     # Database URL: defaults to local SQLite for instant zero-dependency fallback
@@ -44,6 +44,21 @@ class Settings(BaseSettings):
     AGMARKNET_MAX_RETRIES: int = 2
     AGMARKNET_PAGE_LIMIT: int = 500
     AGMARKNET_REFRESH_ON_STARTUP: bool = False
+    AGMARKNET_REFRESH_STATES: Union[List[str], str] = [
+        "maharashtra",
+        "gujarat",
+        "rajasthan",
+    ]
+    AGMARKNET_REFRESH_COMMODITIES: Union[List[str], str] = [
+        "onion",
+        "tomato",
+        "potato",
+        "wheat",
+        "soybean",
+        "mustard",
+        "cotton",
+    ]
+    AGMARKNET_REFRESH_DISTRICT: str = ""
     AGMARKNET_PROBE_ON_STARTUP: bool = False
     AGMARKNET_RELAY_URL: str = ""
     AGMARKNET_RELAY_TOKEN: str = ""

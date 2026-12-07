@@ -24,19 +24,35 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 
 from app.db.seed.seed_data import seed_database
 from app.db.session import SessionLocal, engine, init_db
-from app.services.agmarknet_service import AgmarknetRefreshService, SUPPORTED_PILOT_COMMODITIES
+from app.services.agmarknet_service import (
+    AgmarknetRefreshService,
+    SUPPORTED_COMMODITIES,
+    SUPPORTED_STATES,
+)
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Refresh Pune Onion & Tomato live spot quotes from AGMARKNET (data.gov.in)."
+        description="Refresh live spot quotes across supported states & commodities from AGMARKNET (data.gov.in)."
+    )
+    parser.add_argument(
+        "--states",
+        nargs="+",
+        default=list(SUPPORTED_STATES),
+        choices=list(SUPPORTED_STATES),
+        help="Target states to refresh (default: maharashtra gujarat rajasthan).",
+    )
+    parser.add_argument(
+        "--district",
+        default=None,
+        help="Optional single district filter (e.g., Pune).",
     )
     parser.add_argument(
         "--commodities",
         nargs="+",
-        default=list(SUPPORTED_PILOT_COMMODITIES),
-        choices=list(SUPPORTED_PILOT_COMMODITIES),
-        help="Target commodities to refresh (default: onion tomato).",
+        default=list(SUPPORTED_COMMODITIES),
+        choices=list(SUPPORTED_COMMODITIES),
+        help="Target commodities to refresh (default: all 7 catalog crops).",
     )
     args = parser.parse_args(argv)
 
@@ -45,9 +61,11 @@ def main(argv: list[str] | None = None) -> int:
 
     db = SessionLocal()
     try:
-        outcome = AgmarknetRefreshService.refresh_pune_spot_prices(
+        outcome = AgmarknetRefreshService.refresh_spot_prices(
             db=db,
+            states=args.states,
             commodities=args.commodities,
+            district=args.district,
         )
     finally:
         db.close()

@@ -7,6 +7,7 @@ import { AlertTriangle, Shield } from 'lucide-react';
 import type { AnalysisResult, WeatherSignal } from '../types';
 import { LocationContextBar } from '../components/LocationContextBar';
 import { LivePriceComparisonCard } from '../components/LivePriceComparisonCard';
+import { LiveMarketDecisionCard } from '../components/LiveMarketDecisionCard';
 import { DecisionHeroCard } from '../components/DecisionHeroCard';
 import { ForecastTrendChart } from '../components/ForecastTrendChart';
 import { MandiRankingList } from '../components/MandiRankingList';
@@ -75,10 +76,12 @@ export const ResultsDashboardPage: React.FC<ResultsDashboardPageProps> = ({
             weather={sharedLiveWeather}
             demoMode={false}
             livePriceComparison={result.livePriceComparison}
+            liveMarketDecision={result.liveMarketDecision}
           />
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <div className="lg:col-span-8 space-y-5">
+              <LiveMarketDecisionCard decision={result.liveMarketDecision} />
               <LivePriceComparisonCard comparison={result.livePriceComparison} />
 
               <div
@@ -89,10 +92,14 @@ export const ResultsDashboardPage: React.FC<ResultsDashboardPageProps> = ({
                 <Shield className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0 mt-0.5" />
                 <div className="space-y-0.5">
                   <p className="font-bold text-slate-900 dark:text-slate-100">
-                    {t('decisionHero.liveModeBoundaryTitle')}
+                    {result.liveMarketDecision?.decisionSupported
+                      ? t('decisionHero.liveDecisionActiveBoundaryTitle')
+                      : t('decisionHero.liveModeBoundaryTitle')}
                   </p>
                   <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
-                    {t('decisionHero.liveModeBoundaryDesc')}
+                    {result.liveMarketDecision?.decisionSupported
+                      ? t('decisionHero.liveDecisionActiveBoundaryDesc')
+                      : t('decisionHero.liveModeBoundaryDesc')}
                   </p>
                 </div>
               </div>

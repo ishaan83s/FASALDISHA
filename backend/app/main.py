@@ -17,7 +17,6 @@ from app.db.seed.seed_data import seed_database
 from app.services.agmarknet_probe import probe_agmarknet
 from app.services.agmarknet_service import (
     AgmarknetRefreshService,
-    SUPPORTED_PILOT_COMMODITIES,
     install_httpx_log_redaction_filter,
     redact_secrets,
 )
@@ -39,12 +38,14 @@ logger.setLevel(logging.INFO)
 
 
 async def _execute_startup_agmarknet_refresh() -> None:
-    """Run Pune Onion & Tomato AGMARKNET refresh in a worker thread without blocking app startup."""
+    """Run configured multi-state AGMARKNET refresh in a worker thread without blocking app startup."""
     try:
         outcome = await asyncio.to_thread(
-            AgmarknetRefreshService.refresh_pune_spot_prices,
+            AgmarknetRefreshService.refresh_spot_prices,
             None,
-            SUPPORTED_PILOT_COMMODITIES,
+            settings.AGMARKNET_REFRESH_STATES,
+            settings.AGMARKNET_REFRESH_COMMODITIES,
+            settings.AGMARKNET_REFRESH_DISTRICT or None,
             None,
         )
         safe_summary = redact_secrets(outcome.summary)

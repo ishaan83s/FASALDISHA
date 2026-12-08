@@ -6,7 +6,7 @@ The workspace is linked locally to the owner-selected Neon project and its `prod
 
 The Python backend loads workspace `.env.local`, then backend `.env` and `.env.local`, with process environment taking precedence. The browser continues calling the backend API; never use a `VITE_` prefix for database credentials or put database connections in React code. Use the direct connection for migrations and the pooled connection for application traffic. Do not run the PostgreSQL runtime integration suite against this linked production branch; use the separate disposable `pg-validation` database.
 
-Local verification: both connections passed read-only `SELECT 1` and client-side TLS checks. No schema migrations, catalog seeding, imports, or production service changes were performed during connection setup. The existing PostgreSQL runtime release gate below still applies.
+Local verification: both connections passed read-only `SELECT 1` and client-side TLS checks. No schema migrations, catalog seeding, imports, or production service changes were performed during connection setup. The PostgreSQL runtime gate has since passed on the separate `pg-validation` branch, using mocked HTTP fixture records; production migrations and fresh live-data acceptance remain separate steps.
 
 > **Scope & Guardrails:** Production frontend/backend were intentionally restored to legacy `c77071c` by the owner. Frontend recovery deployment: `53nFzUW2JDNyY6bwsRDUkFyXxgFJ`; Render rollback: `dep-dcbiceivcj2c738isvlg`. Main and the expanded relay remain `a255b7f`. Do **NOT** change these deployed services overnight. Execute these steps only during your planned morning rollout window. Never commit or paste raw `DATABASE_URL` passwords or API tokens into Git, logs, screenshots, or chat.
 
@@ -140,13 +140,17 @@ Use [transfer_quotes_to_postgres.py](file:///Users/ishaan/Desktop/FASALDISHA/bac
 
 ---
 
+## PostgreSQL validation evidence
+
+Real Neon PostgreSQL validation on `pg-validation` passed (87.39s). Repeated migration/seed/import was idempotent; previously stored observations survived reconnect and a partial upstream outage; another database connection could not acquire an existing refresh lease. A separate process verified the same rows using the pooled endpoint over client TLS. The upstream HTTP fixture is intentionally mocked; this is database acceptance, not evidence of new AGMARKNET retrieval. Production Neon was checked read-only and still has zero public tables. SQLite regressions: 93 passed; the one gated PG test was run separately against Neon.
+
 ## 7. Explicit Operational Limitations (Read Before Display)
 
 1. **In-Process Scheduling Pauses When Render Free Sleeps:**
    - Enabling `AGMARKNET_PERIODIC_REFRESH_ENABLED=true` solves durable persistence in Neon + non-overlapping 6-hour refreshes **while the web process is awake** + automatic startup catch-up on wake.
    - Because Render Free web services spin down after ~15 minutes of inactivity, **unattended 24/7 cron execution while asleep requires a separate approved external cron trigger or paid always-on worker later**.
 2. **Actual PostgreSQL Runtime Tests Locally:**
-   - In this local environment, the Docker daemon was not running (`/Users/ishaan/.docker/run/docker.sock` absent), so SQLite file-backed tests and SQLAlchemy PostgreSQL DDL compilation ran, whereas live PostgreSQL container tests are flagged **`NOT EXECUTED`** until run against a live Neon/Docker Postgres instance in [test_postgres_runtime_integration.py](file:///Users/ishaan/Desktop/FASALDISHA/backend/tests/test_postgres_runtime_integration.py) via `TEST_POSTGRES_URL`.
+   - Docker remains optional: the previously unexecuted test has now passed against real Neon PostgreSQL on the isolated `pg-validation` branch in [test_postgres_runtime_integration.py](file:///Users/ishaan/Desktop/FASALDISHA/backend/tests/test_postgres_runtime_integration.py) via `TEST_POSTGRES_URL`.
 3. **Storage & Quota Awareness:**
    - Check Neon storage usage (`1 GB` free cap) occasionally; current FasalDisha catalog + ~100–300 daily quotes use a few megabytes.
    - Respect upstream `data.gov.in` & Open-Meteo rate limits cleanly (`6h` market refresh interval + bounded `Retry-After` backoff; zero IP rotation/bypass).

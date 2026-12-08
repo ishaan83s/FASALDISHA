@@ -151,31 +151,25 @@ export const LiveMarketDecisionCard: React.FC<LiveMarketDecisionCardProps> = ({
 
       {/* Desktop Net Proceeds Comparison Table */}
       <div className="hidden sm:block overflow-x-auto border border-earth-200 dark:border-slate-800 rounded-2xl">
-        <table className="min-w-full divide-y divide-earth-200 dark:divide-slate-800 text-xs">
-          <thead className="bg-earth-50/70 dark:bg-slate-900/60 text-slate-600 dark:text-slate-300">
+        <table className="w-full divide-y divide-earth-200 dark:divide-slate-800 text-[11.5px]">
+          <thead className="bg-earth-50/70 dark:bg-slate-900/60 text-slate-600 dark:text-slate-300 text-[11px]">
             <tr>
-              <th className="px-3.5 py-2.5 text-left font-bold">
+              <th className="px-2.5 py-2.5 text-left font-bold">
                 {t('liveDecision.marketColumn')}
               </th>
-              <th className="px-3.5 py-2.5 text-left font-bold">
-                {t('liveDecision.distanceColumn')}
-              </th>
-              <th className="px-3.5 py-2.5 text-right font-bold">
+              <th className="px-2 py-2.5 text-right font-bold">
                 {t('liveDecision.modalPriceColumn')}
               </th>
-              <th className="px-3.5 py-2.5 text-right font-bold">
+              <th className="px-2 py-2.5 text-right font-bold">
                 {t('liveDecision.grossColumn')}
               </th>
-              <th className="px-3.5 py-2.5 text-right font-bold">
+              <th className="px-2 py-2.5 text-right font-bold">
                 {t('liveDecision.transportColumn')}
               </th>
-              <th className="px-3.5 py-2.5 text-right font-bold">
-                {t('liveDecision.otherCostColumn')}
-              </th>
-              <th className="px-3.5 py-2.5 text-right font-bold">
+              <th className="px-2 py-2.5 text-right font-bold">
                 {t('liveDecision.netProceedsColumn')}
               </th>
-              <th className="px-3.5 py-2.5 text-right font-bold">
+              <th className="px-2.5 py-2.5 text-right font-bold">
                 {t('liveDecision.vsClosestColumn')}
               </th>
             </tr>
@@ -190,50 +184,56 @@ export const LiveMarketDecisionCard: React.FC<LiveMarketDecisionCardProps> = ({
                     : 'hover:bg-earth-50/40 dark:hover:bg-slate-800/30 transition'
                 }
               >
-                <td className="px-3.5 py-3 align-top">
-                  <div className="flex flex-wrap items-center gap-1.5">
+                <td className="px-2.5 py-2.5 align-top">
+                  <div className="flex flex-wrap items-center gap-1">
                     <span className="font-bold text-slate-900 dark:text-white">
                       #{opt.rank} {opt.mandiName}
                     </span>
                     {opt.isBestSupported && (
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-600 text-white">
+                      <span className="px-1.5 py-0.5 rounded-full text-[9.5px] font-extrabold bg-emerald-600 text-white">
                         {t('liveDecision.bestChoiceBadge')}
                       </span>
                     )}
                     {opt.isClosestComparable && (
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                      <span className="px-1.5 py-0.5 rounded-full text-[9.5px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
                         {t('liveDecision.closestBaselineBadge')}
                       </span>
                     )}
                   </div>
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                    {translateDistrict(opt.districtId)}, {translateState(opt.stateId)} •{' '}
-                    {opt.reportedDate}
+                  <div className="text-[10.5px] text-slate-500 dark:text-slate-400 mt-0.5 flex flex-wrap items-center gap-x-1.5">
+                    <span>
+                      {translateDistrict(opt.districtId)}, {translateState(opt.stateId)}
+                    </span>
+                    <span>•</span>
+                    <span className="inline-flex items-center gap-0.5">
+                      <MapPin className="w-2.5 h-2.5 text-slate-400" />
+                      {t('liveDecision.straightLineSuffix', { distance: opt.distanceKm })}
+                    </span>
+                    <span>•</span>
+                    <span>{opt.reportedDate}</span>
                   </div>
                 </td>
-                <td className="px-3.5 py-3 align-top text-slate-700 dark:text-slate-300">
-                  <span className="inline-flex items-center gap-1">
-                    <MapPin className="w-3 h-3 text-slate-400" />
-                    <span>{t('liveDecision.straightLineSuffix', { distance: opt.distanceKm })}</span>
-                  </span>
-                </td>
-                <td className="px-3.5 py-3 align-top text-right font-semibold text-slate-900 dark:text-white">
+                <td className="px-2 py-2.5 align-top text-right font-semibold text-slate-900 dark:text-white whitespace-nowrap">
                   {formatInr(opt.modalPrice)}
                   <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
                     {opt.unit === 'INR/quintal' ? t('livePrices.rupeesPerQuintal') : opt.unit}
                   </div>
                 </td>
-                <td className="px-3.5 py-3 align-top text-right text-slate-700 dark:text-slate-300">
+                <td className="px-2 py-2.5 align-top text-right text-slate-700 dark:text-slate-300 whitespace-nowrap">
                   {formatInr(opt.estimatedGrossValue)}
                 </td>
-                <td className="px-3.5 py-3 align-top text-right text-rose-700 dark:text-rose-300">
-                  −{formatInr(opt.estimatedTransportCost)}
-                </td>
-                <td className="px-3.5 py-3 align-top text-right text-slate-600 dark:text-slate-400">
-                  {opt.explicitOtherCost > 0 ? `−${formatInr(opt.explicitOtherCost)}` : '₹0'}
+                <td className="px-2 py-2.5 align-top text-right whitespace-nowrap">
+                  <div className="text-rose-700 dark:text-rose-300 font-medium">
+                    −{formatInr(opt.estimatedTransportCost)}
+                  </div>
+                  {opt.explicitOtherCost > 0 && (
+                    <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                      {t('liveDecision.otherCostColumn')}: −{formatInr(opt.explicitOtherCost)}
+                    </div>
+                  )}
                 </td>
                 <td
-                  className={`px-3.5 py-3 align-top text-right font-black text-sm ${
+                  className={`px-2 py-2.5 align-top text-right font-black text-xs sm:text-sm whitespace-nowrap ${
                     opt.estimatedNetProceeds <= 0
                       ? 'text-rose-700 dark:text-rose-400'
                       : 'text-emerald-700 dark:text-emerald-300'
@@ -241,7 +241,7 @@ export const LiveMarketDecisionCard: React.FC<LiveMarketDecisionCardProps> = ({
                 >
                   {formatInr(opt.estimatedNetProceeds)}
                 </td>
-                <td className="px-3.5 py-3 align-top text-right font-bold">
+                <td className="px-2.5 py-2.5 align-top text-right font-bold whitespace-nowrap">
                   {opt.isClosestComparable ? (
                     <span className="text-slate-400">—</span>
                   ) : (opt.netGainVsClosest ?? 0) > 0 ? (

@@ -465,6 +465,11 @@ export const WeatherImpactCard: React.FC<WeatherImpactCardProps> = ({
                     })}
                   </span>
                 )}
+              {activeWeather.observedAt && (
+                <span>
+                  {t('weather.observedAtLabel', { time: activeWeather.observedAt })}
+                </span>
+              )}
             </div>
           </div>
           {conditionText && <p className={styles.liveSummaryRight}>{conditionText}</p>}
@@ -502,16 +507,23 @@ export const WeatherImpactCard: React.FC<WeatherImpactCardProps> = ({
         <div className={styles.info}>
           <div className={styles.infoLeft}>
             {isUnavailable ? (
-              <CloudOff className="w-3.5 h-3.5 text-slate-300 flex-shrink-0 mt-0.5" aria-hidden="true" />
+              <CloudOff className="w-3.5 h-3.5 text-slate-200 flex-shrink-0 mt-0.5" aria-hidden="true" />
             ) : (
               <Radio className="w-3.5 h-3.5 text-emerald-300 flex-shrink-0 mt-0.5" aria-hidden="true" />
             )}
-            <span className={styles.infoLeftText}>
-              {activeWeather.classification === 'REAL' ||
-              activeWeather.classification === 'CACHED_REAL'
-                ? t('weather.liveSourceLabel')
-                : activeWeather.sourceLabel}
-            </span>
+            <div className={styles.infoLeftText}>
+              <span>
+                {activeWeather.classification === 'REAL' ||
+                activeWeather.classification === 'CACHED_REAL'
+                  ? t('weather.liveSourceLabel')
+                  : activeWeather.sourceLabel}
+              </span>
+              {!isUnavailable && (
+                <span className="block text-[10px] opacity-85 mt-0.5">
+                  {t('weather.pointNotRadarNote')}
+                </span>
+              )}
+            </div>
           </div>
           <span className={`${styles.infoRight} ${styles.textGray}`}>
             {translateClassification(activeWeather.classification)}

@@ -353,6 +353,7 @@ class DecisionEngine:
             )
             net_proceeds = round(gross - total_cost, 2)
             m_weather = mandi_weather_lookup.get(obs.mandi_id, origin_weather)
+            cand_mandi = mandi_schemas.get(obs.mandi_id)
 
             raw_options.append(
                 MarketNetOption(
@@ -361,6 +362,8 @@ class DecisionEngine:
                     mandi_name=obs.mandi_name,
                     district_id=obs.district_id,
                     state_id=obs.state_id,
+                    latitude=obs.latitude if obs.latitude is not None else (cand_mandi.latitude if cand_mandi else None),
+                    longitude=obs.longitude if obs.longitude is not None else (cand_mandi.longitude if cand_mandi else None),
                     provider_market_name=obs.provider_market_name,
                     provider_market_id=obs.provider_market_id,
                     distance_km=obs.distance_km,

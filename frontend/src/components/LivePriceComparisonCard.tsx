@@ -70,36 +70,16 @@ export const LivePriceComparisonCard: React.FC<LivePriceComparisonCardProps> = (
   };
 
   const renderQuotesTable = (rows: LivePriceObservation[]) => (
-    <div className="overflow-x-auto border border-earth-200 dark:border-slate-800 rounded-2xl">
-      <table className="min-w-full divide-y divide-earth-200 dark:divide-slate-800 text-xs">
-        <thead className="bg-earth-50/70 dark:bg-slate-900/60 text-slate-600 dark:text-slate-300">
-          <tr>
-            <th className="px-3.5 py-2.5 text-left font-bold">{t('livePrices.marketColumn')}</th>
-            <th className="px-3.5 py-2.5 text-left font-bold">
-              {t('livePrices.varietyGradeColumn')}
-            </th>
-            <th className="px-3.5 py-2.5 text-right font-bold">
-              {t('livePrices.modalPriceColumn')}
-            </th>
-            <th className="px-3.5 py-2.5 text-right font-bold">
-              {t('livePrices.rangeUnitColumn')}
-            </th>
-            <th className="px-3.5 py-2.5 text-right font-bold">
-              {t('livePrices.grossValueColumn')}
-            </th>
-            <th className="px-3.5 py-2.5 text-left font-bold">
-              {t('livePrices.dateFreshnessColumn')}
-            </th>
-            <th className="px-3.5 py-2.5 text-left font-bold">{t('livePrices.sourceColumn')}</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-earth-100 dark:divide-slate-800/70 bg-white dark:bg-[#151c24]">
-          {rows.map((obs, idx) => (
-            <tr
-              key={`${obs.mandiId}-${obs.variety || 'none'}-${obs.grade || 'none'}-${obs.reportedDate || idx}`}
-              className="hover:bg-earth-50/40 dark:hover:bg-slate-800/30 transition"
-            >
-              <td className="px-3.5 py-3 align-top">
+    <>
+      {/* Mobile Stacked Quote Cards */}
+      <div className="sm:hidden space-y-2.5">
+        {rows.map((obs, idx) => (
+          <div
+            key={`mobile-quote-${obs.mandiId}-${obs.variety || 'none'}-${obs.grade || 'none'}-${obs.reportedDate || idx}`}
+            className="rounded-2xl border border-earth-200 dark:border-slate-800 bg-white dark:bg-[#151c24] p-3.5 space-y-2 text-xs"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="space-y-0.5 min-w-0">
                 <div className="font-bold text-slate-900 dark:text-white">{obs.mandiName}</div>
                 {obs.providerMarketName && (
                   <div className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -107,40 +87,117 @@ export const LivePriceComparisonCard: React.FC<LivePriceComparisonCardProps> = (
                     {obs.providerMarketId ? ` (#${obs.providerMarketId})` : ''} • {obs.distanceKm} km
                   </div>
                 )}
-              </td>
-              <td className="px-3.5 py-3 align-top text-slate-700 dark:text-slate-300">
-                <span className="font-semibold">{obs.variety || '—'}</span>
-                <span className="text-slate-400 mx-1">/</span>
-                <span>{obs.grade || '—'}</span>
-              </td>
-              <td className="px-3.5 py-3 align-top text-right font-bold text-slate-900 dark:text-white text-sm">
-                {formatInr(obs.modalPrice)}
-              </td>
-              <td className="px-3.5 py-3 align-top text-right text-slate-600 dark:text-slate-300">
-                <div>
-                  {formatInr(obs.minPrice)} – {formatInr(obs.maxPrice)}
+                <div className="text-[11px] text-slate-600 dark:text-slate-300">
+                  {obs.variety || '—'} / {obs.grade || '—'}
                 </div>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
+              </div>
+              <div className="text-right shrink-0">
+                <div className="font-bold text-slate-900 dark:text-white text-sm">
+                  {formatInr(obs.modalPrice)}
+                </div>
+                <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
                   {formatUnit(obs.unit)}
                 </div>
-              </td>
-              <td className="px-3.5 py-3 align-top text-right font-bold text-agri-700 dark:text-agri-300">
-                {formatInr(obs.estimatedGrossSaleValue)}
-              </td>
-              <td className="px-3.5 py-3 align-top space-y-1">
-                <div className="font-mono font-semibold text-slate-800 dark:text-slate-200">
-                  {obs.reportedDate || t('livePrices.noPriceDash')}
-                </div>
-                <div>{renderFreshnessBadge(obs)}</div>
-              </td>
-              <td className="px-3.5 py-3 align-top text-[11px] text-slate-600 dark:text-slate-300">
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-earth-100 dark:border-slate-800 text-[11px]">
+              <div>
+                <span className="text-slate-500 dark:text-slate-400">
+                  {t('livePrices.grossValueColumn')}:{' '}
+                </span>
+                <strong className="text-agri-700 dark:text-agri-300">
+                  {formatInr(obs.estimatedGrossSaleValue)}
+                </strong>
+              </div>
+              <div className="font-mono text-slate-700 dark:text-slate-300">
+                {obs.reportedDate || t('livePrices.noPriceDash')}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              {renderFreshnessBadge(obs)}
+              <span className="text-slate-500 dark:text-slate-400">
                 {obs.source || t('livePrices.noPriceDash')}
-              </td>
+              </span>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Desktop 7-Column Quotes Table */}
+      <div className="hidden sm:block overflow-x-auto border border-earth-200 dark:border-slate-800 rounded-2xl">
+        <table className="w-full divide-y divide-earth-200 dark:divide-slate-800 text-[11.5px]">
+          <thead className="bg-earth-50/70 dark:bg-slate-900/60 text-slate-600 dark:text-slate-300 text-[11px]">
+            <tr>
+              <th className="px-2.5 py-2.5 text-left font-bold">{t('livePrices.marketColumn')}</th>
+              <th className="px-2 py-2.5 text-left font-bold">
+                {t('livePrices.varietyGradeColumn')}
+              </th>
+              <th className="px-2 py-2.5 text-right font-bold whitespace-nowrap">
+                {t('livePrices.modalPriceColumn')}
+              </th>
+              <th className="px-2 py-2.5 text-right font-bold whitespace-nowrap">
+                {t('livePrices.rangeUnitColumn')}
+              </th>
+              <th className="px-2 py-2.5 text-right font-bold">
+                {t('livePrices.grossValueColumn')}
+              </th>
+              <th className="px-2 py-2.5 text-left font-bold">
+                {t('livePrices.dateFreshnessColumn')}
+              </th>
+              <th className="px-2.5 py-2.5 text-left font-bold">{t('livePrices.sourceColumn')}</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody className="divide-y divide-earth-100 dark:divide-slate-800/70 bg-white dark:bg-[#151c24]">
+            {rows.map((obs, idx) => (
+              <tr
+                key={`${obs.mandiId}-${obs.variety || 'none'}-${obs.grade || 'none'}-${obs.reportedDate || idx}`}
+                className="hover:bg-earth-50/40 dark:hover:bg-slate-800/30 transition"
+              >
+                <td className="px-2.5 py-2.5 align-top">
+                  <div className="font-bold text-slate-900 dark:text-white">{obs.mandiName}</div>
+                  {obs.providerMarketName && (
+                    <div className="text-[10.5px] text-slate-500 dark:text-slate-400">
+                      {obs.providerMarketName}
+                      {obs.providerMarketId ? ` (#${obs.providerMarketId})` : ''} • {obs.distanceKm} km
+                    </div>
+                  )}
+                </td>
+                <td className="px-2 py-2.5 align-top text-slate-700 dark:text-slate-300">
+                  <span className="font-semibold">{obs.variety || '—'}</span>
+                  <span className="text-slate-400 mx-1">/</span>
+                  <span>{obs.grade || '—'}</span>
+                </td>
+                <td className="px-2 py-2.5 align-top text-right font-bold text-slate-900 dark:text-white text-xs sm:text-sm whitespace-nowrap">
+                  {formatInr(obs.modalPrice)}
+                </td>
+                <td className="px-2 py-2.5 align-top text-right text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                  <div>
+                    {formatInr(obs.minPrice)} – {formatInr(obs.maxPrice)}
+                  </div>
+                  <div className="text-[10.5px] text-slate-500 dark:text-slate-400 font-mono">
+                    {formatUnit(obs.unit)}
+                  </div>
+                </td>
+                <td className="px-2 py-2.5 align-top text-right font-bold text-agri-700 dark:text-agri-300 whitespace-nowrap">
+                  {formatInr(obs.estimatedGrossSaleValue)}
+                </td>
+                <td className="px-2 py-2.5 align-top space-y-1">
+                  <div className="font-mono font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                    {obs.reportedDate || t('livePrices.noPriceDash')}
+                  </div>
+                  <div>{renderFreshnessBadge(obs)}</div>
+                </td>
+                <td className="px-2.5 py-2.5 align-top text-[10.5px] text-slate-600 dark:text-slate-300">
+                  {obs.source || t('livePrices.noPriceDash')}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 
   const groupedObservationKeys = new Set<string>();

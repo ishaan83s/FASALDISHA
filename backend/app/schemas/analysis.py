@@ -132,6 +132,8 @@ class LivePriceObservation(BaseSchema):
     mandi_name: str
     district_id: str
     state_id: str
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
     distance_km: float
     provider_market_name: Optional[str] = None
     provider_market_id: Optional[str] = None
@@ -207,6 +209,8 @@ class MarketNetOption(BaseSchema):
     mandi_name: str
     district_id: str
     state_id: str
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
     provider_market_name: Optional[str] = None
     provider_market_id: Optional[str] = None
     distance_km: float

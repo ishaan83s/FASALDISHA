@@ -81,12 +81,19 @@ export const LocationContextBar: React.FC<LocationContextBarProps> = ({
           <span>{t('contextBar.kmRadius', { radius: farmerContext.radiusKm })}</span>
         </span>
 
-        {/* Best Day Pill */}
-        {forecast && (
+        {/* Timing Pill: Demo Mode shows ML peak day; Normal Mode keeps timing explicitly withheld */}
+        {result.demoMode && forecast ? (
           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 font-bold">
             <CalendarCheck className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
             <span>{t('contextBar.bestDayPill', { day: forecast.peakDay })}</span>
           </span>
+        ) : (
+          !result.demoMode && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 font-semibold">
+              <CalendarCheck className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" aria-hidden="true" />
+              <span>{t('contextBar.timingWithheldPill')}</span>
+            </span>
+          )
         )}
       </div>
     </div>

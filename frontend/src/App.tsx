@@ -28,14 +28,14 @@ export const App: React.FC = () => {
     <div className={`min-h-screen ${isDarkMode ? 'dark bg-[#0f141c] text-slate-100' : 'bg-[#faf8f5] text-slate-900'} font-sans antialiased transition-colors duration-200`}>
       {/* Top Navbar */}
       <header className="sticky top-0 z-40 bg-white/90 dark:bg-[#151c24]/90 backdrop-blur-md border-b border-earth-200 dark:border-slate-800 shadow-2xs">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-agri-700 dark:bg-agri-800 flex items-center justify-center text-white shadow-sm shadow-agri-700/30 flex-shrink-0">
-              <Sprout className="w-5 h-5 text-white" />
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-agri-700 dark:bg-agri-800 flex items-center justify-center text-white shadow-sm shadow-agri-700/30 flex-shrink-0">
+              <Sprout className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <span className="text-lg font-black tracking-tight text-slate-900 dark:text-white font-heading">
+                <span className="text-base sm:text-lg font-black tracking-tight text-slate-900 dark:text-white font-heading truncate">
                   {t('nav.brandName')} <span className="text-agri-700 dark:text-agri-400 font-normal text-sm sm:inline hidden font-sans">{t('nav.brandHindiSuffix')}</span>
                 </span>
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-agri-100 dark:bg-agri-950/80 text-agri-800 dark:text-agri-300 border border-agri-200 dark:border-agri-800 hidden sm:inline-block">
@@ -48,14 +48,14 @@ export const App: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {analysisResult && (
               <button
                 type="button"
                 onClick={() => setAnalysisResult(null)}
-                className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl bg-agri-50 dark:bg-agri-950/50 hover:bg-agri-100 text-agri-800 dark:text-agri-300 border border-agri-200 dark:border-agri-800 transition cursor-pointer shadow-2xs"
+                className="inline-flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs font-bold px-2 sm:px-3 py-1.5 rounded-xl bg-agri-50 dark:bg-agri-950/50 hover:bg-agri-100 text-agri-800 dark:text-agri-300 border border-agri-200 dark:border-agri-800 transition cursor-pointer shadow-2xs whitespace-nowrap"
               >
-                <RefreshCw className="w-3.5 h-3.5" />
+                <RefreshCw className="w-3.5 h-3.5 shrink-0" />
                 <span>{t('nav.newSearch')}</span>
               </button>
             )}

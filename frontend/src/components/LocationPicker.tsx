@@ -310,8 +310,9 @@ export const LocationPicker: React.FC<LocationPickerProps> = ({
               <button
                 key={preset.id}
                 type="button"
+                aria-pressed={isSelected}
                 onClick={() => handlePresetSelect(preset)}
-                className={`text-left p-2.5 rounded-xl transition duration-150 group cursor-pointer ${
+                className={`text-left p-2.5 rounded-xl transition duration-150 group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${
                   isSelected
                     ? 'bg-emerald-50/90 dark:bg-emerald-950/60 border-2 border-emerald-500 dark:border-emerald-400 ring-2 ring-emerald-500/20 dark:ring-emerald-400/20 shadow-xs'
                     : 'bg-gray-50 dark:bg-gray-800/60 hover:bg-emerald-50/40 dark:hover:bg-emerald-950/20 border border-gray-200 dark:border-gray-700 hover:border-emerald-300 dark:hover:border-emerald-700'

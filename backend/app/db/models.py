@@ -135,6 +135,7 @@ class MandiPriceModel(Base):
         ),
         Index("idx_price_commodity_mandi_date", "commodity_id", "mandi_id", "price_date"),
         Index("idx_price_live_lookup", "commodity_id", "mandi_id", "source_classification", "price_date"),
+        Index("idx_price_fetched_at", "fetched_at"),
     )
 
 
@@ -156,6 +157,27 @@ class MarketRefreshRunModel(Base):
     error_message = Column(String(500), nullable=True)
     started_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
     finished_at = Column(DateTime, nullable=True)
+
+    __table_args__ = (
+        Index("idx_refresh_provider_status_started", "provider", "status", "started_at"),
+    )
+
+
+class SchemaMigrationModel(Base):
+    __tablename__ = "schema_migrations"
+
+    version = Column(String(64), primary_key=True)
+    description = Column(String(255), nullable=False)
+    applied_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+
+
+class MarketRefreshLeaseModel(Base):
+    __tablename__ = "market_refresh_leases"
+
+    lock_name = Column(String(100), primary_key=True)
+    owner_id = Column(String(100), nullable=False)
+    acquired_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), nullable=False)
+    expires_at = Column(DateTime, nullable=False)
 
 
 class BuyerModel(Base):

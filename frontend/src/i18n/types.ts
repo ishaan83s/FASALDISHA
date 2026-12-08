@@ -146,6 +146,7 @@ export interface TranslationDictionary {
   contextBar: {
     changeInputs: string;
     bestDayPill: string;
+    timingWithheldPill: string;
     quintals: string;
     kmRadius: string;
   };
@@ -267,10 +268,13 @@ export interface TranslationDictionary {
     transitCostNote: string;
   };
 
-  // Radar Map Visualizer
+  // Spatial Proximity Scan Visualizer
   radar: {
     title: string;
     subtitle: string;
+    decorativeBadge: string;
+    pauseScan: string;
+    playScan: string;
     marketsCount: string;
     yourFarm: string;
     bestBadge: string;
@@ -280,6 +284,11 @@ export interface TranslationDictionary {
     marketPrice: string;
     transitImpact: string;
     netReturn: string;
+    grossValue: string;
+    reportedDateLabel: string;
+    noQuoteShort: string;
+    emptyState: string;
+    radialLayoutNote: string;
     topRecommendationBadge: string;
     kmAway: string;
   };
@@ -325,6 +334,8 @@ export interface TranslationDictionary {
     heavyRainAlert: string;
     liveSourceLabel: string;
     loadingLive: string;
+    observedAtLabel: string;
+    pointNotRadarNote: string;
     highLowTemp: string;
     humidityShort: string;
     windShort: string;

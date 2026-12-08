@@ -75,6 +75,13 @@ def build_database_engine_config(
             "host and database name are required and silent SQLite fallback is disabled."
         )
 
+    # Match requirements.txt explicitly. SQLAlchemy 2.1 changed the driver
+    # selected by a bare postgresql:// URL from psycopg2 to psycopg (v3).
+    if driver == "postgresql":
+        normalized = parsed.set(drivername="postgresql+psycopg2").render_as_string(
+            hide_password=False
+        )
+
     connect_args: Dict[str, Any] = {}
     url_sslmode = parsed.query.get("sslmode")
     configured_sslmode = (ssl_mode or "").strip().lower()

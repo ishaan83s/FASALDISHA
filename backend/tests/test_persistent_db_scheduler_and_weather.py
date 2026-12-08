@@ -77,7 +77,7 @@ def test_postgres_url_ssl_pool_bounds_no_silent_fallback_and_redaction(monkeypat
     neon_url, neon_kwargs = db_session_module.build_database_engine_config(
         "postgres://neondb_owner:SuperSecretPgPass_99@ep-cool-host-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=verify-full&channel_binding=require"
     )
-    assert neon_url.startswith("postgresql://neondb_owner:")
+    assert neon_url.startswith("postgresql+psycopg2://neondb_owner:")
     assert "sslmode" not in neon_kwargs["connect_args"]  # preserved inside URL query
     assert neon_kwargs["connect_args"]["connect_timeout"] == 10
     assert neon_kwargs["pool_pre_ping"] is True

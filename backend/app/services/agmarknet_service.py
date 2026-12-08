@@ -1015,6 +1015,11 @@ class AgmarknetRefreshService:
                 total_pages += batch.pages_fetched
                 all_raw_records.extend(batch.records)
 
+            if not all_raw_records:
+                raise AgmarknetFetchError(
+                    "AGMARKNET returned no records for the requested markets; prior quotes preserved."
+                )
+
             quotes, skip_reasons, unmapped = cls.validate_and_normalize_records(
                 raw_records=all_raw_records,
                 target_commodity_ids=target_ids,

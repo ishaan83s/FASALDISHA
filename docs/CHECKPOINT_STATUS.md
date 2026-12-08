@@ -58,3 +58,12 @@ See [POSTGRES_ROLLOUT.md](file:///Users/ishaan/Desktop/FASALDISHA/docs/POSTGRES_
 2. *(Optional pre-deploy PG test)* Run `TEST_POSTGRES_URL="$DATABASE_URL" .venv/bin/python -m pytest tests/test_postgres_runtime_integration.py -v` on a scratch database/branch, or run `.venv/bin/python -m scripts.db_migrate` + `.venv/bin/python -m scripts.db_migrate --check-only` on the Neon DB.
 3. Run `.venv/bin/python -m scripts.refresh_mandi_prices --states maharashtra gujarat rajasthan` with relay credentials to populate Neon authentically.
 4. Set `DATABASE_URL`, PG pool/SSL vars, and `AGMARKNET_PERIODIC_REFRESH_ENABLED=true` (`21600`s, catch-up `true`, `AGMARKNET_REFRESH_ON_STARTUP=false`) on Render and deploy approved release branch.
+
+## 2026-12-08 production cutover verification (supersedes morning prerequisites above)
+
+- Neon production schema migrated; real PostgreSQL integration test passed on the separate `pg-validation` branch, including reconnect persistence, idempotency, atomic failure handling and refresh leases.
+- Render successfully started revision `421d0bb` using the declared psycopg2 driver and private pooled `DATABASE_URL`.
+- Initial new upstream refresh returned zero records. Restored 51 previously verified REAL observations from isolated preview SQLite and saved production responses, consolidating duplicates and preserving original 2026-12-07 report dates and fetch timestamps. This was a cache migration, not a fresh upstream retrieval; no seeded rows were relabeled REAL.
+- Actual production API verified supported Pune Onion, Kota Wheat and Ahmedabad Onion decisions; all three weather calls returned ACTIVE. Timing forecasts remain withheld.
+- Empty upstream refreshes now fail explicitly and retain prior observations, allowing the scheduler's failure retry interval instead of a misleading six-hour success delay. Targeted persistence/relay tests: 23 passed.
+- Frontend publication and post-redeploy acceptance remain to be recorded after completion.

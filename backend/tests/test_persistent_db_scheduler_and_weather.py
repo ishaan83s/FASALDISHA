@@ -703,3 +703,29 @@ def test_safe_transfer_cli_dry_run_real_only_and_idempotent(tmp_path):
     assert rerun_report["quotes_to_insert"] == 0
     assert rerun_report["quotes_skipped_same_or_older"] == 2
     assert rerun_report["refresh_runs_to_insert"] == 0
+
+
+def test_empty_upstream_refresh_is_failure_and_preserves_cached_quotes(tmp_path):
+    eng = db_session_module.create_configured_engine(f"sqlite:///{tmp_path / 'empty_feed.db'}")
+    db_session_module.init_db(target_engine=eng)
+    seed_data_module.seed_database(target_engine=eng)
+    factory = sessionmaker(bind=eng)
+    records = _make_sample_pune_records()
+    with factory() as db:
+        def refresh(rows):
+            client = ag_mod.AgmarknetClient(
+                api_key="test-empty-feed",
+                http_client=httpx.Client(transport=httpx.MockTransport(
+                    lambda req: httpx.Response(200, json={"records": rows, "total": len(rows)}, request=req)
+                )),
+            )
+            return ag_mod.AgmarknetRefreshService.refresh_spot_prices(
+                db=db, states=("maharashtra",), commodities=("onion",), client=client
+            )
+        assert refresh(records).status == "SUCCESS"
+        before = [(q.price_id, q.modal_price, q.fetched_at) for q in db.query(MandiPriceModel).filter_by(source_classification="REAL")]
+        outcome = refresh([])
+        assert outcome.status == "FAILED"
+        assert "no records" in outcome.error_message
+        assert [(q.price_id, q.modal_price, q.fetched_at) for q in db.query(MandiPriceModel).filter_by(source_classification="REAL")] == before
+    eng.dispose()

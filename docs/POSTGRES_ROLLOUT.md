@@ -1,5 +1,13 @@
 # Morning PostgreSQL Rollout Checklist (Neon FREE + Render)
 
+## Local Neon CLI connection setup
+
+The workspace is linked locally to the owner-selected Neon project and its `production` branch. `neon deploy` reviewed a Postgres-only no-change plan and pulled `DATABASE_URL` (pooled) and `DATABASE_URL_UNPOOLED` (direct) into the ignored workspace `.env.local`. Keep this file private; `.neon` is also ignored.
+
+The Python backend loads workspace `.env.local`, then backend `.env` and `.env.local`, with process environment taking precedence. The browser continues calling the backend API; never use a `VITE_` prefix for database credentials or put database connections in React code. Use the direct connection for migrations and the pooled connection for application traffic. Do not run the PostgreSQL runtime integration suite against this linked production branch; use the separate disposable `pg-validation` database.
+
+Local verification: both connections passed read-only `SELECT 1` and client-side TLS checks. No schema migrations, catalog seeding, imports, or production service changes were performed during connection setup. The existing PostgreSQL runtime release gate below still applies.
+
 > **Scope & Guardrails:** Production frontend/backend were intentionally restored to legacy `c77071c` by the owner. Frontend recovery deployment: `53nFzUW2JDNyY6bwsRDUkFyXxgFJ`; Render rollback: `dep-dcbiceivcj2c738isvlg`. Main and the expanded relay remain `a255b7f`. Do **NOT** change these deployed services overnight. Execute these steps only during your planned morning rollout window. Never commit or paste raw `DATABASE_URL` passwords or API tokens into Git, logs, screenshots, or chat.
 
 ---

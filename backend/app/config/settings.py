@@ -1,9 +1,13 @@
 """
 Application Settings using Pydantic BaseSettings.
 """
+from pathlib import Path
 from typing import List, Union
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_BACKEND_DIR = Path(__file__).resolve().parents[2]
+_PROJECT_DIR = _BACKEND_DIR.parent
 
 
 class Settings(BaseSettings):
@@ -85,7 +89,14 @@ class Settings(BaseSettings):
     OPEN_METEO_STALE_FALLBACK_MAX_AGE_SECONDS: int = 10800
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        # Neon CLI writes the workspace-level .env.local. Backend-specific
+        # files can override it; real process environment always takes priority.
+        # These files are server-only and must never use a VITE_ secret prefix.
+        env_file=(
+            _PROJECT_DIR / ".env.local",
+            _BACKEND_DIR / ".env",
+            _BACKEND_DIR / ".env.local",
+        ),
         env_file_encoding="utf-8",
         case_sensitive=True,
         extra="ignore",
